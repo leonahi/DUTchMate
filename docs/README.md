@@ -17,6 +17,9 @@ plans are retired; implemented features retain their contracts and tests.
 | [Specifications and contracts](specs/README.md) | Product scope, Phase 1 behavior, GPIO, reconnect, voltage sensing, MCP, Debug Agent and distribution requirements. |
 | [Implementation plans](plans/README.md) | Implementation planning policy and retained historical migration references. |
 | [Software architecture](software_architecture.md) | Python data flow, module ownership, and dependency boundaries. |
+| [MCP setup guide](mcp_setup.md) | Coding-agent registration, a read-only connection check, and troubleshooting. |
+| [MCP compatibility](mcp_compatibility.md) | Reproducible client checks and recorded MCP and plugin evidence. |
+| [Agent plugin guide](agent_plugin.md) | Discover, install, configure, and update the optional MCP and skills bundle. |
 | [Developer guide](developer_guide.md) | Workspace setup, commands, package boundaries, and contribution workflow. |
 | [Glossary](glossary.md) | Short definitions of recurring DUTchMate terms. |
 | [Current Rev-A KiCad source](../hardware/pcb/debug-helper/rev-a/README.md) | Authoritative design, connector mapping, and manufactured-board validation boundaries. |

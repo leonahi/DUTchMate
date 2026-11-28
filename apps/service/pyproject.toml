@@ -1,11 +1,32 @@
 [project]
 name = "dutchmate-service"
 version = "0.2.0"
-description = "DUTchMate Device Core Service."
+description = "Local DUTchMate Device Core Service for device connections and UART evidence."
+readme = { content-type = "text/markdown", text = """
+`dutchmate-service` implements the local HTTP service that owns the serial
+connection and records device evidence for the DUTchMate CLI and MCP adapter.
+
+Install [`dutchmate`](https://pypi.org/project/dutchmate/) for the
+`dutchmate-service` executable and the `dutchmate start` command.
+""" }
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Nahit Pawar" }]
+keywords = ["embedded", "debugging", "uart", "serial", "device-service"]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Debuggers",
+  "Topic :: Software Development :: Embedded Systems",
+]
 dependencies = [
   "dutchmate-core==0.2.0",
   "fastapi>=0.115",
@@ -13,9 +34,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/leonahi/DUTchMate"
+Documentation = "https://github.com/leonahi/DUTchMate/tree/main/docs"
 Repository = "https://github.com/leonahi/DUTchMate"
 Issues = "https://github.com/leonahi/DUTchMate/issues"
+Changelog = "https://github.com/leonahi/DUTchMate/releases"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12"]

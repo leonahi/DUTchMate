@@ -118,8 +118,10 @@ agent in VS Code, Claude Code, or another terminal-capable development host may
 invoke it directly from the checkout; there is no host-specific Debug Agent
 registration. Ollama is optional for the rest of the coding workflow: `preview`
 does not contact it, and the coding agent may skip `analyze` when no local model
-is installed. The MCP registrations below expose Device Core tools and are
-independent of Debug Agent analysis.
+is installed. MCP registration exposes Device Core tools independently of
+Debug Agent analysis.
+
+### Start the Device Core Service
 
 Start and inspect the current local service:
 
@@ -128,98 +130,6 @@ uv run --package dutchmate dutchmate start --backend enhanced
 uv run --package dutchmate dutchmate status
 uv run --package dutchmate dutchmate stop
 ```
-
-Run the MCP stdio adapter after starting the Device Core Service:
-
-```bash
-uv run --package dutchmate dutchmate mcp
-uv run --package dutchmate dutchmate mcp \
-  --service-url http://127.0.0.1:2040 \
-  --log-level info
-```
-
-`DUTCHMATE_SERVICE_URL` supplies the service URL when `--service-url` is
-omitted. The command replaces the CLI process with the aggregator-owned
-`dutchmate-mcp` executable, whose entry point targets the MCP adapter package,
-so stdin and stdout remain dedicated to MCP stdio; process logs go to stderr.
-
-### Register MCP with a coding agent
-
-The Device Core Service must already be running and reachable; registering or
-starting MCP does not start it. With the installed DUTchMate distribution, use
-`command -v dutchmate-mcp` to locate the launcher. For a workspace installation,
-run `uv sync --all-packages` and `realpath .venv/bin/dutchmate-mcp`.
-Use the absolute installed executable in hosts that do not inherit your shell's
-PATH. The examples below use `/absolute/path/to/bin/dutchmate-mcp` as a placeholder;
-replace it locally, without committing machine-specific configuration.
-
-`dutchmate mcp` is also supported: use the absolute `dutchmate` command with
-`"args": ["mcp"]`; it finds its installed sibling `dutchmate-mcp` without a venv
-on PATH. Each host launches its own stdio process. Logs go to stderr and stdout
-is reserved for MCP messages. There is no hosted HTTP MCP endpoint to configure.
-
-For [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration),
-put this in the VS Code-specific `.vscode/mcp.json` (or user-profile `mcp.json`):
-
-```json
-{
-  "servers": {
-    "dutchmate": {
-      "type": "stdio",
-      "command": "/absolute/path/to/bin/dutchmate-mcp",
-      "args": [],
-      "env": {
-        "DUTCHMATE_SERVICE_URL": "http://127.0.0.1:2040"
-      }
-    }
-  }
-}
-```
-
-VS Code's format uses `servers`. Portable workspace-root `.mcp.json` and
-Copilot global MCP configurations use `mcpServers`; they are separate formats.
-Choose the destination supported by your VS Code harness using
-[the current connection guidance](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
-After registration, use **MCP: List Servers** to start/inspect the server, check
-the tool list and make a read-only `get_status` call in an available agent
-session. Configuration being saved alone is not a host/tool-call acceptance pass.
-
-For [Claude Code's local stdio support](https://code.claude.com/docs/en/mcp#option-3-add-a-local-stdio-server),
-register the same absolute launcher; this is separate from Claude API remote
-MCP connectors:
-
-```bash
-claude mcp add --transport stdio dutchmate -- \
-  /absolute/path/to/bin/dutchmate-mcp --service-url http://127.0.0.1:2040
-claude mcp get dutchmate
-```
-
-The `--` separates Claude options from launcher arguments. In an authenticated
-Claude Code session, inspect `/mcp`, verify the twelve tools and call `get_status`.
-An optional project `.mcp.json` uses the portable shape:
-
-```json
-{
-  "mcpServers": {
-    "dutchmate": {
-      "type": "stdio",
-      "command": "/absolute/path/to/bin/dutchmate-mcp",
-      "args": ["--service-url", "http://127.0.0.1:2040"]
-    }
-  }
-}
-```
-
-The default service URL remains `http://127.0.0.1:2040`. `--service-url URL`
-overrides `DUTCHMATE_SERVICE_URL`, which overrides the default; remove the flag
-from an example to use environment/default selection. A stopped service does
-not prevent discovery of the twelve tools in the
-[authoritative catalog](specs/mcp_adapter_contract.md#target-tool-catalog); dependent
-calls return a bounded, actionable `service_unavailable` tool error. No service
-startup is attempted. Host UI acceptance is separate from configuration syntax
-or Inspector evidence; track follow-up checks in GitHub Issues and preserve
-measured acceptance records separately. The
-[milestone overview](development_status.md) summarizes the dated acceptance scope.
 
 `dutchmate start` requires `--backend basic|enhanced` or `[backend].mode`.
 Basic also requires an explicit/configured serial port and opens it directly as
@@ -230,6 +140,11 @@ service disconnected in Enhanced mode.
 
 Use `uv lock` after dependency declarations change. Commit the shared
 `uv.lock` update with those declarations.
+
+### Register MCP with a coding agent
+
+Use the [MCP setup guide](mcp_setup.md) to register the installed or workspace
+launcher, make a read-only test call, and check the recorded compatibility scope.
 
 ### Optional: Graphify hooks
 

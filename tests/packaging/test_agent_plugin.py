@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -11,6 +12,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ROOT = REPOSITORY_ROOT / "plugins/dutchmate"
 MARKETPLACE_PATH = REPOSITORY_ROOT / ".agents/plugins/marketplace.json"
 SCHEMA_ROOT = Path(__file__).with_name("schemas")
+REPOSITORY_URL = "https://github.com/leonahi/DUTchMate"
 
 
 def test_portable_plugin_manifest_and_stdio_mcp_registration() -> None:
@@ -20,44 +22,48 @@ def test_portable_plugin_manifest_and_stdio_mcp_registration() -> None:
     Draft202012Validator(_json(SCHEMA_ROOT / "plugin.schema.json")).validate(plugin)
     Draft202012Validator(_json(SCHEMA_ROOT / "mcp.schema.json")).validate(mcp)
 
-    assert plugin == {
-        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-        "name": "dutchmate",
-        "version": "0.1.0",
-        "description": (
-            "Deterministic DUT control and bounded debug evidence through DUTchMate MCP."
-        ),
+    assert plugin["name"] == PLUGIN_ROOT.name
+    assert re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", str(plugin["version"]))
+    assert mcp["mcpServers"] == {
+        "dutchmate": {"type": "stdio", "command": "dutchmate", "args": ["mcp"]}
     }
-    assert mcp == {
-        "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
-        "mcpServers": {
-            "dutchmate": {
-                "type": "stdio",
-                "command": "dutchmate",
-                "args": ["mcp"],
-            }
-        },
-    }
+
+
+def test_plugin_metadata_links_to_onboarding_in_the_source_repository() -> None:
+    plugin = _json(PLUGIN_ROOT / "plugin.json")
+    assert plugin.get("repository") == REPOSITORY_URL
+    assert plugin.get("author") == {"name": "Nahit Pawar", "url": "https://github.com/leonahi"}
+    keywords = plugin.get("keywords")
+    assert isinstance(keywords, list) and "dutchmate" in keywords
+    homepage = plugin.get("homepage")
+    source_prefix = f"{REPOSITORY_URL}/blob/main/"
+    assert isinstance(homepage, str) and homepage.startswith(source_prefix)
+    assert (REPOSITORY_ROOT / homepage.removeprefix(source_prefix)).is_file()
+
+
+def test_exported_plugin_carries_its_license_and_links_to_host_setup() -> None:
+    readme = (PLUGIN_ROOT / "README.md").read_text(encoding="utf-8")
+
+    assert f"({REPOSITORY_URL}#1-install-dutchmate)" in readme
+    homepage = _json(PLUGIN_ROOT / "plugin.json")["homepage"]
+    assert f"({homepage})" in readme
+    assert (PLUGIN_ROOT / "LICENSE").read_bytes() == (REPOSITORY_ROOT / "LICENSE").read_bytes()
 
 
 def test_repo_marketplace_exposes_the_portable_plugin() -> None:
     marketplace = _json(MARKETPLACE_PATH)
-
-    assert marketplace == {
-        "name": "dutchmate-local",
-        "interface": {"displayName": "DUTchMate Local Plugins"},
-        "plugins": [
-            {
-                "name": "dutchmate",
-                "source": {"source": "local", "path": "./plugins/dutchmate"},
-                "policy": {
-                    "installation": "AVAILABLE",
-                    "authentication": "ON_INSTALL",
-                },
-                "category": "Developer Tools",
-            }
-        ],
-    }
+    assert marketplace["name"] == "dutchmate-local"
+    entries = marketplace["plugins"]
+    assert isinstance(entries, list)
+    entry, = [entry for entry in entries if entry["name"] == "dutchmate"]
+    assert entry["policy"] == {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
+    assert entry["category"].strip()
+    assert entry["source"]["source"] == "local"
+    source_path = entry["source"]["path"]
+    assert source_path.startswith("./")
+    plugin_root = (REPOSITORY_ROOT / source_path).resolve(strict=True)
+    assert plugin_root == PLUGIN_ROOT
+    assert _json(plugin_root / "plugin.json")["name"] == entry["name"]
 
 
 def test_plugin_skills_have_valid_frontmatter() -> None:

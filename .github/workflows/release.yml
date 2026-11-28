@@ -37,7 +37,7 @@ jobs:
       - run: uv build --all-packages --no-sources --no-create-gitignore --out-dir workspace-dist
       - name: Validate all workspace artifacts
         run: uv run --frozen python scripts/ci/smoke_installed_distribution.py --dist workspace-dist
-      - name: Select the five v0.1 public distributions
+      - name: Select the five public host distributions
         run: |
           mkdir dist
           cp workspace-dist/dutchmate_core-* dist/

@@ -3,11 +3,15 @@
 import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import anyio
 import pytest
+from mcp.client import Client
+from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.types import (
     CLIENT_CAPABILITIES_META_KEY,
     CLIENT_INFO_META_KEY,
@@ -29,6 +33,32 @@ EXPECTED_TOOLS = [
     "release_connection",
     "reacquire_connection",
 ]
+
+
+async def test_relocated_plugin_registration_discovers_the_installed_command(tmp_path: Path):
+    plugin = Path(__file__).resolve().parents[3] / "plugins/dutchmate"
+    bundle = shutil.copytree(plugin, tmp_path / "installed bundle")
+    config = json.loads((bundle / "mcp.json").read_text(encoding="utf-8"))
+    registration = config["mcpServers"]["dutchmate"]
+    parameters = StdioServerParameters(
+        command=registration["command"],
+        args=registration["args"],
+        cwd=bundle,
+        env={
+            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.defpath}",
+            "DUTCHMATE_SERVICE_URL": "http://127.0.0.1:0",
+        },
+    )
+
+    with anyio.fail_after(20):
+        async with Client(stdio_client(parameters), mode="auto", cache=None) as client:
+            assert client.protocol_version == LATEST_MODERN_VERSION
+            assert [tool.name for tool in (await client.list_tools()).tools] == EXPECTED_TOOLS
+            result = await client.call_tool("get_status", {})
+
+    assert result.is_error is True
+    assert result.structured_content is not None
+    assert result.structured_content["error"] == "service_unavailable"
 
 
 def installed_command(command):
