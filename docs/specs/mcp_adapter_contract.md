@@ -246,6 +246,7 @@ modern SDK real-stdio subprocess test of the exact catalog, unavailable-service
 error and clean shutdown. Re-run strict Inspector `tools/list` validation through
 the absolute installed launcher and record named host checks when available.
 Prior nine-tool mock/protocol or host evidence does not accept the new catalog.
+[Repeatable client checks and compatibility evidence](../mcp_compatibility.md)
 
 Retain the existing scoped conformance policy. The pinned official runner
 `@modelcontextprotocol/conformance@0.2.0-alpha.11` accepts an HTTP server URL,

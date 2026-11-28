@@ -98,6 +98,15 @@ dutchmate-mcp
 Component packages remain importable implementation dependencies. Installing a
 component package directly is not the normal user interface.
 
+### PyPI presentation
+
+The public `dutchmate` package uses a short [package README](../../packages/dutchmate/README.md)
+with tool installation commands and absolute links to the repository quickstart
+and MCP guide. Each public component describes its role and links to the
+`dutchmate` listing for installation. Keep device and agent setup in the
+repository guides. Use consistent documentation, source, issue, and release
+links, and use classifiers that reflect the tested Python versions and platforms.
+
 ### Deferred Debug Agent Distribution
 
 `dutchmate-debug-agent` remains an independently testable workspace package for
@@ -258,7 +267,8 @@ artifact directory.
 
 Validate the following sequence in normal CI:
 
-1. Inspect every wheel's metadata and console entry points.
+1. Inspect every wheel's metadata and console entry points. Verify the public
+   Markdown descriptions and discovery metadata in both wheels and sdists.
 2. Reject duplicate console-script ownership across distributions.
 3. Assert the exact ownership table defined above.
 4. Install the base aggregator into a clean environment.
@@ -314,6 +324,8 @@ plugins/dutchmate/
   plugin.json
   mcp.json
   skills/
+  README.md
+  LICENSE
 
 .agents/plugins/marketplace.json
 ```
@@ -324,15 +336,77 @@ Use the portable root manifests and configure local stdio MCP through:
 dutchmate mcp
 ```
 
-Validate manifest schemas, skill frontmatter, referenced files, installed
-command resolution, modern MCP discovery, and the twelve-tool v2 catalog. Plugin
-skills may describe workflows and evidence interpretation but must not duplicate
-Device Core, backend, or firmware behavior.
+`plugin.json` owns the bundle's version independently of the host distributions.
+Use a stable `X.Y.Z` version and bump it with changes to the distributed bundle.
+Keep both manifest `$schema` values on the same Agent Plugins specification
+version. The marketplace resolves `source.path` from the repository root.
 
-Claude Code support remains MCP registration documentation until authenticated
-host acceptance is possible. Do not target the public plugin directory in this
-slice because DUTchMate intentionally uses local stdio while the public
-submission path expects a remote HTTPS MCP endpoint.
+Validate the portable schemas, referenced marketplace and onboarding paths,
+and skill frontmatter. Launch the registration from a relocated bundle using
+the installed command on `PATH`, and check modern stdio discovery and the
+twelve-tool v2 catalog. Named-client discovery, installation, and tool use are
+separate acceptance checks. Plugin skills describe workflows and evidence
+interpretation. Device Core, backend, and firmware own device behavior.
+
+For end-user installation, updates, and the MCP fallback, see the
+[agent plugin guide](../agent_plugin.md).
+
+### Public agent plugin distribution
+
+The release source is `plugins/dutchmate` in the public `leonahi/DUTchMate`
+repository. Keep the README, license, skills, and MCP declaration together so
+clients can install the directory on its own. Local stdio uses the installed
+`dutchmate` command. Users manage their host installation, Device Core, and
+recorded sessions separately. Public plugin listings and the
+[official MCP Registry](#official-mcp-registry-preparation-and-release) have
+independent release paths.
+
+| Channel | Fit and release requirements |
+|---|---|
+| **Awesome Copilot** | Best first public listing candidate. Its external-plugin intake accepts Agent Plugins 1.0 from a public GitHub subdirectory with a release tag and full commit SHA. It checks source metadata, skill lint, CLI installation, and the resolved version, then requires maintainer review. Updates to pinned listings go through an upstream PR, and listings are reviewed again after six months. [External plugin intake](https://github.com/github/awesome-copilot/blob/main/CONTRIBUTING.md#adding-external-plugins) |
+| **Cursor Marketplace** | Accepts portable Agent Plugins and reviews initial submissions and updates. It requires a public open-source repository, usage README, and local testing. The public application takes a GitHub repository-root URL and a logotype URL. Confirm how reviewers locate the portable subdirectory before submitting. If they require a root bundle, publish a subtree export from the same tagged revision after approval. [Submission checklist](https://cursor.com/docs/reference/plugins#submission-checklist) · [Application](https://cursor.com/marketplace/publish) |
+| **Kiro Registry** | Supports portable bundles as Powers, including subfolders in a public GitHub repository. The manifest needs an author and activation keywords. Test keyword activation and the local MCP subprocess before applying. The registry reviews submissions from its public form. [Power authoring](https://kiro.dev/docs/powers/create/) · [Registry submission](https://kiro.dev/registry/submit/?type=power) |
+| **ChatGPT and Codex Plugin Directory** | Public local stdio plugins require an approved partner organization and desktop-only installation. OpenAI also asks for the server and its dependencies in the download, so the existing external executable needs eligibility and packaging confirmation. The normal public remote submission path would require a hosted service. Keep using the existing repo marketplace for Codex. [Desktop-only submissions](https://developers.openai.com/plugins/deploy/desktop-only) |
+| **Anthropic directory and Claude Code** | The directory requires `.claude-plugin/plugin.json`, a paid publisher with GitHub push access, and per-version review. An external local executable can require extra review. The built-in `claude-plugins-official` marketplace has a separate partner path. Keep standalone MCP for Claude Code until the native metadata and runtime path justify maintaining them. [Plugin publication](https://code.claude.com/docs/en/plugins/publish) · [Directory checks](https://claude.com/docs/plugins/pre-submission-checklist) |
+| **Antigravity Marketplace** | Antigravity is listed as an Agent Plugins client. Its partner intake also calls for Antigravity listing metadata, a logo and a clean `agy plugin validate` result. Verify the portable local install and ask which metadata it accepts for a portable submission. [Compatible clients](https://agent-plugins.org/compatible-clients#google-antigravity) · [Partner requirements](https://antigravity.google/docs/build-plugins/#publish-to-the-antigravity-marketplace) |
+
+Use the portable bundle directory for local Copilot CLI sessions and VS Code's
+local plugin flow. Copilot CLI 1.0.117 warned that direct installs are
+deprecated, so use a reviewed marketplace for persistent plugin distribution.
+OpenCode package plugins use a JavaScript or TypeScript entry point. Use
+standalone MCP and the existing skills in OpenCode.
+[Copilot CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+[VS Code agent plugins](https://code.visualstudio.com/docs/agent-customization/agent-plugins)
+[OpenCode plugins](https://opencode.ai/docs/build/plugins)
+
+For each public listing:
+
+1. Run the [plugin release checks](../mcp_compatibility.md#plugin-release-checks)
+   and the target marketplace's validation. Use a clean profile for the client
+   acceptance check. Record the client version, both skills, the running tool
+   catalog, and the read-only Device Core status round trip.
+2. Identify the bundle version, source path, and full commit SHA. Use a
+   plugin-specific tag such as `dutchmate-plugin-v0.1.2` for a public release.
+   Keep the host version and Python release tags separate. For channels that
+   need an archive, export the directory from the candidate revision.
+
+   ```sh
+   plugin_ref=HEAD
+   plugin_export_dir="$(mktemp -d)"
+   git archive --format=zip --prefix=dutchmate/ \
+     --output="$plugin_export_dir/dutchmate-plugin.zip" "$plugin_ref:plugins/dutchmate"
+   ```
+
+3. Get explicit approval before pushing a publication tag, uploading a package,
+   or submitting to a marketplace. For Awesome Copilot, use its external-plugin
+   issue form with `leonahi/DUTchMate`, `plugins/dutchmate`, the approved tag and
+   SHA, and the metadata in `plugin.json`.
+
+After listing, verify installation from the public channel before advertising
+it. On update, bump the bundle version for changes to its contents and use a new
+pinned revision. Recheck each listing's client behavior and review requirements.
+Derive any required vendor packaging from the same bundle and track its source
+revision. The repo installation and standalone MCP paths remain available.
 
 ## Public Release Gate and Publication Order
 
@@ -407,6 +481,93 @@ Public firmware binaries, if separately approved, use independent
 `debug-helper-vX.Y.Z` tags and retained tested artifacts/provenance. Host and
 firmware versions and release dates need not match.
 
+### Official MCP Registry preparation and release
+
+The repository's [server.json](../../server.json) describes
+`io.github.leonahi/dutchmate` as a local stdio server installed from the public
+`dutchmate` PyPI distribution. A client honoring the package metadata can launch
+`uvx dutchmate==X.Y.Z mcp`. The existing CLI command selects the MCP adapter.
+Users start and stop the matching Device Core release independently. The
+[MCP setup guide](../mcp_setup.md) covers installation, non-default service URLs,
+and manual registration for clients that do not consume the Registry entry.
+
+The checked-in manifest tracks the host source version. PyPI's published
+`0.2.0` lacks the ownership marker, so the first Registry listing requires a
+new host release containing the marker. Update both version fields in
+`server.json` with the synchronized host version and keep its name identical
+to the `mcp-name` comment in the aggregate package README. The Registry checks
+the description for the exact PyPI version in the manifest.
+[Official PyPI verification requirements](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/package-types.mdx#pypi-packages)
+
+Before requesting Registry publication approval:
+
+1. Run the existing packaging tests and installed-distribution smoke check.
+   They check manifest version and launch metadata, the marker in both wheel
+   and source metadata, and stdio discovery through `dutchmate mcp`.
+2. Validate the manifest against the official schema. Download the versioned
+   schema named by `$schema`, then run the check locally from the checkout.
+
+   ```sh
+   (
+   set -eu
+   schema_file="$(mktemp)"
+   trap 'rm -f "$schema_file"' EXIT
+   curl -fsS "$(jq -r '."$schema"' server.json)" -o "$schema_file"
+   uv run --frozen python - "$schema_file" <<'PY'
+   import json
+   import sys
+   from pathlib import Path
+
+   from jsonschema import Draft7Validator, FormatChecker
+
+   schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+   manifest = json.loads(Path("server.json").read_text(encoding="utf-8"))
+   Draft7Validator(schema, format_checker=FormatChecker()).validate(manifest)
+   PY
+   )
+   ```
+
+3. Follow the normal protected PyPI release path after its approval. Once
+   `verify-pypi` passes, check the production description for the exact version
+   and repeat the [registry launcher check](../mcp_compatibility.md#registry-launcher-check)
+   using that version.
+
+   ```sh
+   version="$(jq -r .version server.json)"
+   name="$(jq -r .name server.json)"
+   curl -fsS "https://pypi.org/pypi/dutchmate/$version/json" |
+     jq -se --arg version "$version" --arg name "$name" '
+       length == 1 and (.[0] |
+         .info.version == $version
+         and (.info.description | split("\n") | index("<!-- mcp-name: \($name) -->") != null)
+         and any(.urls[]; .yanked == false))'
+   ```
+
+After explicit Registry publication approval, work from the approved release
+tag. Use the official publisher with the GitHub account that owns the
+`leonahi` namespace. `mcp-publisher login github` authorizes the publisher and
+`mcp-publisher publish server.json` creates the listing. Publication is a manual
+step outside the Python release workflow.
+[Registry publishing and authentication](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/quickstart.mdx)
+
+Check the exact version via the public Registry API and compare its package
+version, transport, launcher arguments, and lifecycle status with the approved
+manifest. If a publish attempt has an uncertain result, query the exact version
+before retrying. Verify discovery and installation in a client that uses the
+listing before advertising that path.
+
+```sh
+version="$(jq -er .version server.json)"
+curl -fsS "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.leonahi%2Fdutchmate/versions/$version"
+```
+
+Publish corrections as a new synchronized version. With separate approval,
+deprecate a superseded or broken Registry version using the version-specific
+`mcp-publisher status` command. Registry status affects discovery. Existing
+client registrations, PyPI releases, and Device Core processes have their own
+lifecycles. [Registry versioning](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/versioning.mdx)
+[Publisher lifecycle commands](https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/cli/commands.md#mcp-publisher-status)
+
 ## Initial Support Boundaries
 
 - Linux and macOS are supported; Windows is not claimed.
@@ -416,8 +577,7 @@ firmware versions and release dates need not match.
   formats, Basic/Enhanced backend isolation, and hardware ownership do not
   change.
 - Coverage thresholds, formatting enforcement, attestations, SBOMs, automated
-  HIL, public plugin submission, and public firmware binaries remain later
-  hardening work.
+  HIL, and public firmware binaries remain later hardening work.
 
 ## References
 

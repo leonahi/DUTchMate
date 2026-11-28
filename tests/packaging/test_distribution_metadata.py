@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import runpy
 import zipfile
+from email.message import Message
 from importlib import metadata
 from pathlib import Path
 
@@ -22,9 +24,10 @@ HOST_VERSION_AUTHORITY = REPOSITORY_ROOT / "pyproject.toml"
 MIT_LICENSE = REPOSITORY_ROOT / "LICENSE"
 EXPECTED_AUTHOR = [{"name": "Nahit Pawar"}]
 EXPECTED_URLS = {
-    "Homepage": "https://github.com/leonahi/DUTchMate",
+    "Documentation": "https://github.com/leonahi/DUTchMate/tree/main/docs",
     "Repository": "https://github.com/leonahi/DUTchMate",
     "Issues": "https://github.com/leonahi/DUTchMate/issues",
+    "Changelog": "https://github.com/leonahi/DUTchMate/releases",
 }
 DISTRIBUTIONS = {
     "dutchmate": REPOSITORY_ROOT / "packages/dutchmate/pyproject.toml",
@@ -110,6 +113,33 @@ def test_console_scripts_have_one_authoritative_owner() -> None:
             owners[executable] = distribution
 
 
+def test_mcp_registry_manifest_uses_the_matching_public_stdio_package() -> None:
+    manifest_path = REPOSITORY_ROOT / "server.json"
+    assert manifest_path.is_file(), "missing MCP Registry manifest"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    public = _project(DISTRIBUTIONS["dutchmate"])
+
+    assert manifest["$schema"] == (
+        "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
+    )
+    assert manifest["name"] == "io.github.leonahi/dutchmate"
+    assert manifest["version"] == public["version"] == _project(HOST_VERSION_AUTHORITY)["version"]
+    assert manifest["repository"] == {"url": EXPECTED_URLS["Repository"], "source": "github"}
+    assert manifest["websiteUrl"] == f"{EXPECTED_URLS['Repository']}/blob/main/docs/mcp_setup.md"
+    assert not manifest.get("remotes")
+    assert manifest["packages"] == [
+        {
+            "registryType": "pypi",
+            "registryBaseUrl": "https://pypi.org",
+            "identifier": public["name"],
+            "version": public["version"],
+            "runtimeHint": "uvx",
+            "transport": {"type": "stdio"},
+            "packageArguments": [{"type": "positional", "value": "mcp"}],
+        }
+    ]
+
+
 async def test_installed_smoke_expects_the_current_public_catalog() -> None:
     smoke = runpy.run_path(str(REPOSITORY_ROOT / "scripts/ci/smoke_installed_distribution.py"))
     assert smoke["EXPECTED_TOOLS"] == [tool.name for tool in await create_server().list_tools()]
@@ -133,6 +163,42 @@ def test_installed_smoke_rejects_a_stale_core_pin(tmp_path: Path) -> None:
 
     with pytest.raises(AssertionError):
         smoke["_wheels_by_distribution"](tmp_path, {"dutchmate-mcp-server"})
+
+
+@pytest.mark.parametrize(
+    ("distribution", "content_type", "description", "error"),
+    [
+        ("dutchmate-mcp-server", None, "Missing format.", "Markdown PyPI description"),
+        ("dutchmate-mcp-server", "text/markdown", "\n", "Markdown PyPI description"),
+        ("dutchmate", "text/markdown", "Missing marker.", "MCP Registry ownership marker"),
+        (
+            "dutchmate",
+            "text/markdown",
+            "DUTchMate documentation.\n<!-- mcp-name: io.github.other/dutchmate -->",
+            "MCP Registry ownership marker",
+        ),
+    ],
+)
+def test_release_smoke_rejects_invalid_public_metadata(
+    distribution: str, content_type: str | None, description: str, error: str
+) -> None:
+    smoke = runpy.run_path(str(REPOSITORY_ROOT / "scripts/ci/smoke_installed_distribution.py"))
+    metadata = Message()
+    metadata["Name"] = distribution
+    metadata["License-Expression"] = "MIT"
+    metadata["License-File"] = "LICENSE"
+    metadata["Author"] = "Nahit Pawar"
+    metadata["Requires-Python"] = ">=3.10"
+    if content_type is not None:
+        metadata["Description-Content-Type"] = content_type
+    metadata["Keywords"] = "mcp"
+    metadata["Classifier"] = "Intended Audience :: Developers"
+    for url in EXPECTED_URLS.items():
+        metadata["Project-URL"] = ", ".join(url)
+    metadata.set_payload(description)
+
+    with pytest.raises(AssertionError, match=error):
+        smoke["_assert_release_metadata"](metadata, "test artifact")
 
 
 def test_installed_metadata_exposes_mcp_entrypoints_and_runtime_dependencies() -> None:

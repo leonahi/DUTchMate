@@ -1,6 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dutchmate",
-  "version": "0.1.0",
-  "description": "Deterministic DUT control and bounded debug evidence through DUTchMate MCP."
+  "version": "0.1.2",
+  "description": "Use DUTchMate MCP for UART evidence and configured device control. Requires DUTchMate on PATH.",
+  "author": {
+    "name": "Nahit Pawar",
+    "url": "https://github.com/leonahi"
+  },
+  "homepage": "https://github.com/leonahi/DUTchMate/blob/main/docs/agent_plugin.md",
+  "repository": "https://github.com/leonahi/DUTchMate",
+  "license": "MIT",
+  "keywords": ["dutchmate", "mcp", "embedded", "uart"]
 }

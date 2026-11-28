@@ -57,9 +57,10 @@ EXPECTED_TOOLS = [
 ]
 EXPECTED_AUTHOR = "Nahit Pawar"
 EXPECTED_PROJECT_URLS = {
-    "Homepage, https://github.com/leonahi/DUTchMate",
+    "Documentation, https://github.com/leonahi/DUTchMate/tree/main/docs",
     "Repository, https://github.com/leonahi/DUTchMate",
     "Issues, https://github.com/leonahi/DUTchMate/issues",
+    "Changelog, https://github.com/leonahi/DUTchMate/releases",
 }
 
 
@@ -206,7 +207,26 @@ def _assert_release_metadata(metadata: Message, artifact: str) -> None:
     assert metadata["License-Expression"] == "MIT", artifact
     assert metadata.get_all("License-File") == ["LICENSE"], artifact
     assert metadata.get_all("Author") == [EXPECTED_AUTHOR], artifact
-    assert set(metadata.get_all("Project-URL")) == EXPECTED_PROJECT_URLS, artifact
+    assert metadata["Requires-Python"] == ">=3.10", artifact
+    assert set(metadata.get_all("Project-URL", [])) == EXPECTED_PROJECT_URLS, artifact
+
+    distribution = metadata["Name"]
+    if distribution in PUBLIC_RELEASE_DISTRIBUTIONS:
+        content_type = metadata.get("Description-Content-Type", "").partition(";")[0]
+        description = metadata.get_payload()
+        assert content_type == "text/markdown" and isinstance(description, str) and (
+            description.strip()
+        ), f"{artifact} is missing a Markdown PyPI description"
+        assert metadata.get("Keywords", "").strip(), f"{artifact} is missing PyPI keywords"
+        assert metadata.get_all("Classifier"), f"{artifact} is missing PyPI classifiers"
+        if distribution == "dutchmate":
+            assert "<!-- mcp-name: io.github.leonahi/dutchmate -->" in description.splitlines(), (
+                f"{artifact} is missing the MCP Registry ownership marker"
+            )
+        else:
+            assert "https://pypi.org/project/dutchmate/" in description, (
+                f"{artifact} is missing the DUTchMate installation link"
+            )
 
 
 def _assert_mit_license(text: str, artifact: str) -> None:

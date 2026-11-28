@@ -21,16 +21,24 @@ package is not required.
 
 ## 1. Install DUTchMate
 
-Requires **Python 3.10+** and **uv**:
+Requires **Python 3.10+** on Linux or macOS. Choose one tool installer.
 
 ```bash
-uv tool install dutchmate==0.2.0
+uv tool install dutchmate
 ```
 
-If the installed commands are not on your PATH, run `uv tool update-shell` and
-reopen your terminal. See the [v0.2.0 release notes](docs/releases/v0.2.0.md)
-for upgrade guidance, or the [setup guide](docs/developer_guide.md#local-setup)
-to run from a repository checkout.
+```bash
+pipx install dutchmate
+```
+
+Install the [`dutchmate` package](https://pypi.org/project/dutchmate/) to get
+the CLI, service, and MCP launcher together. If your shell cannot find
+`dutchmate`, run `uv tool update-shell` or `pipx ensurepath` for your installer,
+then reopen your terminal.
+
+For a pinned installation or upgrade guidance, see the
+[v0.2.0 release notes](docs/releases/v0.2.0.md). To run from a checkout, see the
+[developer setup](docs/developer_guide.md#local-setup).
 
 ## 2. Connect your device
 
@@ -54,27 +62,15 @@ to connect its DUT_VIO reference to the DUT's logic supply.
 
 ## 3. Connect your coding agent
 
-Find the MCP launcher's absolute path:
+Register the local stdio MCP server using your client's settings. The agent
+launches the adapter and Device Core from step 2 handles device access.
+[MCP setup and troubleshooting](docs/mcp_setup.md) · [Native install prompts for VS Code and Cursor](docs/mcp_setup.md#open-a-native-install-prompt)
 
-```bash
-command -v dutchmate-mcp
-```
+Clients that support Agent Plugins can load the optional bundle with MCP
+registration and two workflow skills. [DUTchMate agent plugin](docs/agent_plugin.md)
 
-Register a local MCP server in your coding agent with these settings:
-
-| Setting | Value |
-|---|---|
-| Name | `dutchmate` |
-| Transport | `stdio` |
-| Command | The absolute launcher path printed above |
-| Arguments | `--service-url http://127.0.0.1:2040` |
-
-See the [agent-specific configuration examples](docs/developer_guide.md#register-mcp-with-a-coding-agent)
-for the format your host expects. Your coding agent launches the MCP process.
-**The Device Core Service must already be running; MCP does not start it.**
-
-Verify that the agent lists the DUTchMate tools, then ask it to check the device
-connection before debugging.
+Once the tools appear, ask your agent to call `get_status` and report the
+connection state.
 
 ## 4. Start debugging
 

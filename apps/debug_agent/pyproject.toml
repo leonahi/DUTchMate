@@ -9,9 +9,10 @@ authors = [{ name = "Nahit Pawar" }]
 dependencies = ["dutchmate-core==0.2.0", "httpx>=0.27"]
 
 [project.urls]
-Homepage = "https://github.com/leonahi/DUTchMate"
+Documentation = "https://github.com/leonahi/DUTchMate/tree/main/docs"
 Repository = "https://github.com/leonahi/DUTchMate"
 Issues = "https://github.com/leonahi/DUTchMate/issues"
+Changelog = "https://github.com/leonahi/DUTchMate/releases"
 
 [project.scripts]
 dutchmate-debug = "dutchmate_debug_agent.cli:main"

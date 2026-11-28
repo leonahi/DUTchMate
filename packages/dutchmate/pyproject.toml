@@ -1,11 +1,26 @@
 [project]
 name = "dutchmate"
 version = "0.2.0"
-description = "DUTchMate host tools and coding-agent integration."
+description = "Debug embedded devices from coding agents with UART evidence and MCP."
+readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Nahit Pawar" }]
+keywords = ["embedded", "firmware", "debugging", "uart", "mcp"]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Debuggers",
+  "Topic :: Software Development :: Embedded Systems",
+]
 dependencies = [
   "dutchmate-cli==0.2.0",
   "dutchmate-mcp-server==0.2.0",
@@ -13,9 +28,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/leonahi/DUTchMate"
+Documentation = "https://github.com/leonahi/DUTchMate/tree/main/docs"
 Repository = "https://github.com/leonahi/DUTchMate"
 Issues = "https://github.com/leonahi/DUTchMate/issues"
+Changelog = "https://github.com/leonahi/DUTchMate/releases"
 
 [project.scripts]
 dutchmate = "dutchmate.entrypoints:app"
