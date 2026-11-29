@@ -40,14 +40,14 @@ release in the runner arguments. [Device Core quickstart](../README.md#2-connect
 
 Replace `command` and `args` in your client's local stdio entry with one of the
 following pairs. Use the absolute runner path on the machine where the client
-executes MCP. The examples pin the published 0.2.0 package. For a different
+executes MCP. The examples pin the published 0.2.1 package. For a different
 published host release, replace the package pin with your Device Core version.
 For a source checkout, use the installed launcher from that checkout.
 
 | Runner command | `args` |
 |---|---|
-| `/absolute/path/to/uvx` | `["--isolated", "--from", "dutchmate==0.2.0", "dutchmate-mcp", "--service-url", "http://127.0.0.1:2040"]` |
-| `/absolute/path/to/pipx` | `["run", "--spec", "dutchmate==0.2.0", "dutchmate-mcp", "--service-url", "http://127.0.0.1:2040"]` |
+| `/absolute/path/to/uvx` | `["--isolated", "--from", "dutchmate==0.2.1", "dutchmate-mcp", "--service-url", "http://127.0.0.1:2040"]` |
+| `/absolute/path/to/pipx` | `["run", "--spec", "dutchmate==0.2.1", "dutchmate-mcp", "--service-url", "http://127.0.0.1:2040"]` |
 
 The PyPI distribution is `dutchmate`, and the command it exposes is
 `dutchmate-mcp`. Keep the explicit `--from` or `--spec` argument so the runner
@@ -100,8 +100,8 @@ service URL, an absolute launcher path, or a browser that cannot open the
 desktop app. Then [verify the connection](#verify-the-connection).
 [Native registration evidence](mcp_compatibility.md#native-registration-evidence)
 
-[vscode-dutchmate]: https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522dutchmate%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--isolated%2522%252C%2522--from%2522%252C%2522dutchmate%253D%253D0.2.0%2522%252C%2522dutchmate-mcp%2522%252C%2522--service-url%2522%252C%2522http%253A%252F%252F127.0.0.1%253A2040%2522%255D%257D
-[cursor-dutchmate]: https://cursor.com/install-mcp?name=dutchmate&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWlzb2xhdGVkIiwiLS1mcm9tIiwiZHV0Y2htYXRlPT0wLjIuMCIsImR1dGNobWF0ZS1tY3AiLCItLXNlcnZpY2UtdXJsIiwiaHR0cDovLzEyNy4wLjAuMToyMDQwIl19
+[vscode-dutchmate]: https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522dutchmate%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--isolated%2522%252C%2522--from%2522%252C%2522dutchmate%253D%253D0.2.1%2522%252C%2522dutchmate-mcp%2522%252C%2522--service-url%2522%252C%2522http%253A%252F%252F127.0.0.1%253A2040%2522%255D%257D
+[cursor-dutchmate]: https://cursor.com/install-mcp?name=dutchmate&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWlzb2xhdGVkIiwiLS1mcm9tIiwiZHV0Y2htYXRlPT0wLjIuMSIsImR1dGNobWF0ZS1tY3AiLCItLXNlcnZpY2UtdXJsIiwiaHR0cDovLzEyNy4wLjAuMToyMDQwIl19
 
 ## Register with your agent
 

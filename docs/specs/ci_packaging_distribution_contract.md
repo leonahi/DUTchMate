@@ -495,12 +495,11 @@ Users start and stop the matching Device Core release independently. The
 [MCP setup guide](../mcp_setup.md) covers installation, non-default service URLs,
 and manual registration for clients that do not consume the Registry entry.
 
-The checked-in manifest tracks the host source version. PyPI's published
-`0.2.0` lacks the ownership marker, so the first Registry listing requires a
-new host release containing the marker. Update both version fields in
-`server.json` with the synchronized host version and keep its name identical
-to the `mcp-name` comment in the aggregate package README. The Registry checks
-the description for the exact PyPI version in the manifest.
+The checked-in manifest tracks the host source version. Update both version
+fields in `server.json` with the synchronized host version and keep its name
+identical to the `mcp-name` comment in the aggregate package README. The Registry
+checks the description for the exact PyPI version in the manifest. PyPI v0.2.1
+is the first published release with the ownership marker.
 [Official PyPI verification requirements](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/package-types.mdx#pypi-packages)
 
 Before requesting Registry publication approval:
@@ -531,9 +530,11 @@ Before requesting Registry publication approval:
    )
    ```
 
-3. Follow the normal protected PyPI release path after its approval. Once
-   `verify-pypi` passes, check the production description for the exact version
-   and repeat the [registry launcher check](../mcp_compatibility.md#registry-launcher-check)
+3. If the manifest's package version is still pending on PyPI, follow the
+   normal protected PyPI release path after its approval. Use a release that
+   has passed `verify-pypi`. Check the production description for the exact
+   version and repeat the
+   [registry launcher check](../mcp_compatibility.md#registry-launcher-check)
    using that version.
 
    ```sh

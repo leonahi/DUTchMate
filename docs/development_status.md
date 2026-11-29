@@ -1,6 +1,6 @@
 # Milestone Overview
 
-> Reviewed: 2026-11-28. Dated release-scope and acceptance snapshot.
+> Reviewed: 2026-11-29. Dated release-scope and acceptance snapshot.
 > Tasks, ownership, blockers and dependencies belong in
 > [GitHub Issues](https://github.com/leonahi/DUTchMate/issues); Projects provides
 > the team view. PRs record implementation and validation.
@@ -11,14 +11,14 @@ for every development slice. See the
 
 ## Host Release Scope
 
-Host release **v0.2.0** is published on PyPI with the five approved public host
+Host release **v0.2.1** is published on PyPI with the five approved public host
 distributions. Debug Agent publication remains deferred; its workspace version
 is synchronized only for internal validation. All six workspace artifact pairs
 and the five public pairs passed installed-package checks. The protected
-[release workflow](https://github.com/leonahi/DUTchMate/actions/runs/46081207631)
+[release workflow](https://github.com/leonahi/DUTchMate/actions/runs/46259014106)
 passed and verified all ten public filenames and SHA-256 digests on TestPyPI
 and PyPI against the same retained build artifacts.
-[Release notes](releases/v0.2.0.md) describe upgrade behavior and limits.
+[Release notes](releases/v0.2.1.md) describe upgrade behavior and limits.
 
 ## Acceptance Snapshot
 
