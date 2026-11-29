@@ -76,6 +76,12 @@ tool. [uv tools](https://docs.astral.sh/uv/concepts/tools/)
 Use the [runner compatibility checks](mcp_compatibility.md#package-runner-evidence)
 to verify the launch and see the observed shutdown behavior.
 
+If your client reads the official MCP Registry, search for
+`io.github.leonahi/dutchmate`. Review the local `stdio` launch configuration and
+choose the package version that matches your separately running Device Core.
+[Registry listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.leonahi%2Fdutchmate/versions/latest)
+· [Registry validation evidence](mcp_compatibility.md#published-registry-entry)
+
 ## Open a native install prompt
 
 Open these links in a browser on the machine with the desktop editor installed.

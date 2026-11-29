@@ -374,6 +374,29 @@ from a fresh PyPI cache with uvx `0.10.2` on macOS 26.2 arm64. It listed
 all twelve tools and `get_status` matched the disconnected Device Core
 fixture's HTTP `/status`. Closing the MCP client left the service responding.
 With the fixture stopped, the same launcher listed the catalog and returned
-`service_unavailable` for `get_status`. Registry ingestion and client discovery
-remain pending the approved listing.
+`service_unavailable` for `get_status`. Registry ingestion and discovery were
+pending publication at the time.
 [Registry release requirements](specs/ci_packaging_distribution_contract.md#official-mcp-registry-preparation-and-release)
+
+### Published Registry entry
+
+On 2026-11-29, the official MCP Registry accepted
+`io.github.leonahi/dutchmate` v0.2.1 from the tagged manifest. The public
+exact-version, latest, and search endpoints returned the active listing and
+matching metadata. Its package is `dutchmate==0.2.1` from PyPI, with `uvx` as the
+runtime hint, `mcp` as the positional argument, and local `stdio` transport.
+[Tagged manifest](https://github.com/leonahi/DUTchMate/blob/v0.2.1/server.json)
+· [Published version](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.leonahi%2Fdutchmate/versions/0.2.1)
+· [Public search](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.leonahi%2Fdutchmate&version=latest)
+
+On macOS 26.2 arm64 with Python 3.14.3 and uvx 0.10.2, a fresh PyPI install
+resolved all five public distributions to 0.2.1 and exposed all four commands.
+The PyPI description contained the Registry ownership marker. All ten PyPI
+file digests matched the retained release artifacts.
+The launcher derived from the public Registry response discovered all twelve
+tools and returned a `get_status` payload equal to the disconnected Device
+Core fixture's HTTP `/status`. Device Core stayed running after the MCP client
+exited. Named-client acceptance is recorded separately.
+[PyPI release](https://pypi.org/project/dutchmate/0.2.1/)
+· [Release checksums](https://github.com/leonahi/DUTchMate/releases/download/v0.2.1/SHA256SUMS)
+· [Recorded client checks](#recorded-compatibility)
