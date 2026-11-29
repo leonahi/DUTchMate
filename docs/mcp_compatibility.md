@@ -152,7 +152,7 @@ DUTchMate 0.2.0 launchers, and portable plugin 0.1.2 for the recorded bundle che
 | Claude Code `2.1.332`, temporary CLI profile | `mcp add` saved the local registration. `mcp get` reported **Connected** and a stdio trace recorded MCP `2026-07-28` discovery and the exact catalog with Device Core offline. The headless loopback-provider probe made a service-backed `get_status` call, and Claude forwarded the matching result. | Tool invocation in an authenticated or interactive Claude Code session. |
 | VS Code `1.148.0`, editor-managed registration | `code --add-mcp` persisted the expected stdio launcher and args in `User/mcp.json` in a fresh profile. | Live discovery and tool invocation in VS Code. The native Copilot harness has a separate configuration path and remains unverified. |
 | OpenCode `2.4.2`, temporary project | `mcp add` saved a local entry in a separate probe. The configured project reached **connected** after startup. A stdio trace showed MCP `2026-07-28` discovery and the exact twelve-tool catalog with Device Core offline. The running OpenCode server's skill inventory found both skills via the configured checkout directory. | Service-backed tool invocation and interactive use. |
-| GitHub Copilot CLI `1.0.117`, portable plugin | Both `--plugin-dir` and an installation from a temporary marketplace exposed all twelve DUTchMate tools to a scripted loopback model in a headless session. The client invoked `get_status` and forwarded the result matching Device Core's HTTP `/status`. Device Core remained available after exit. The marketplace install reported two skills. Direct local installation also worked and emitted a deprecation warning. | Interactive use with a live model, skill invocation, and installation from a public listing. |
+| GitHub Copilot CLI `1.0.117`, portable plugin | Both `--plugin-dir` and an installation from a temporary marketplace exposed all twelve DUTchMate tools to a scripted loopback model in a headless session. The client invoked `get_status` and forwarded the result matching Device Core's HTTP `/status`. Device Core remained available after exit. The marketplace install reported two skills. Direct local installation also worked and emitted a deprecation warning. | Interactive use with a live model, skill invocation, and [public catalog acceptance](#awesome-copilot-public-catalog). |
 | Cursor | Vendor-documented registration paths are available in the setup guide. | Desktop registration, plugin installation, and tool calls remain unverified. |
 
 The SDK tests cover the modern MCP `2026-07-28` baseline and legacy handshake
@@ -258,6 +258,63 @@ without reporting the portable MCP entry. A temporary native manifest that
 referenced `mcp.json` reported both skills and the stdio server. It was a format
 probe. Claude Code installation and Anthropic's directory checks remain
 unverified. [Public plugin distribution requirements](specs/ci_packaging_distribution_contract.md#public-agent-plugin-distribution)
+
+### Awesome Copilot public catalog
+
+**Externally blocked.** Public-catalog acceptance depends on maintainer
+approval of Awesome Copilot issue #6660 and merge of the resulting listing PR.
+On 2026-11-29, the issue was open with `ready-for-review`.
+Hosted intake passed the manifest, skill lint, Copilot CLI install smoke test,
+version, and ref/SHA checks for plugin v0.1.2 at
+`b512740f682934ddbc5f4fb8213990fb015b2fa1`. The install smoke test used a
+temporary catalog.
+[Submission](https://github.com/github/awesome-copilot/issues/6660) ·
+[Plugin release](https://github.com/leonahi/DUTchMate/releases/tag/dutchmate-plugin-v0.1.2) ·
+[Hosted results](https://github.com/github/awesome-copilot/actions/runs/46302003467)
+
+Copilot CLI `1.0.117` on macOS 26.2 arm64 recognized its built-in
+`awesome-copilot` marketplace from a clean profile and refreshed it
+successfully. Browse returned 234 entries with no `dutchmate` match, consistent
+with the published manifest at the revision linked below. Installation exited
+with code 1 and reported `Plugin "dutchmate" not found in marketplace "awesome-copilot"`.
+The installed inventory had no DUTchMate entry. Public-catalog activation,
+skill discovery, and tool calls could not proceed.
+[Catalog snapshot](https://github.com/github/awesome-copilot/blob/14da220c79459f303e81750f2a3058b1396f2e70/.github/plugin/marketplace.json)
+
+Repeat from a fresh directory with separate Copilot config and caches. Keep
+this terminal for the runtime check if installation succeeds.
+[Copilot CLI marketplace reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#copilot-plugin-marketplace-alias-marketplaces-subcommands)
+
+```sh
+copilot_catalog_probe="$(mktemp -d)"
+cd "$copilot_catalog_probe" || exit 1
+export COPILOT_HOME="$copilot_catalog_probe/profile"
+export COPILOT_CACHE_HOME="$copilot_catalog_probe/cache"
+export XDG_CACHE_HOME="$copilot_catalog_probe/runtime-cache"
+copilot --version
+copilot plugin marketplace list --json
+copilot plugin marketplace update awesome-copilot
+copilot plugin marketplace browse awesome-copilot --json |
+  jq '[.[] | select(.name == "dutchmate")]'
+copilot plugin install dutchmate@awesome-copilot
+copilot plugin list --json |
+  jq '[.[] | select(.name == "dutchmate")]'
+```
+
+Complete these checks after the public catalog contains the listing.
+
+- [ ] Verify that the public entry pins the approved version, tag, and commit
+  SHA. Confirm discovery through the built-in catalog and check that
+  `dutchmate@awesome-copilot` installs with the expected version and is enabled.
+- [ ] Run the [Copilot session check](#repeat-the-local-checks) without
+  `--plugin-dir`, with the [published host v0.2.1](https://pypi.org/project/dutchmate/0.2.1/)
+  on `PATH` and the [disconnected fixture](#start-a-disconnected-device-core-service)
+  running separately. Verify both skills and all twelve tools.
+- [ ] Compare the read-only `get_status` result with HTTP `/status`. Check that
+  Device Core still answers after the Copilot session exits.
+
+Interactive skill invocation and installation through the VS Code UI are
+separate acceptance checks.
 
 ## Native registration evidence
 

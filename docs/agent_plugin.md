@@ -64,6 +64,10 @@ lacks `codex plugin`, update it or use standalone MCP. [Codex CLI reference](htt
 
 ### GitHub Copilot CLI
 
+DUTchMate plugin v0.1.2 is awaiting Awesome Copilot maintainer review. Use the
+local bundle or standalone MCP while the public listing is pending.
+[Public catalog acceptance](mcp_compatibility.md#awesome-copilot-public-catalog)
+
 From your firmware project, start Copilot CLI with the portable bundle:
 
 ```bash
