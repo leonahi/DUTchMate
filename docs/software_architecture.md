@@ -616,9 +616,9 @@ neither command changes recorder/session ownership or opens serial transport.
 `dutchmate-mcp` executables. It is the only composition layer permitted to
 reference the CLI, service, and MCP delivery entry APIs. The Debug Agent remains
 a separate workspace package with its own `dutchmate-debug` development
-entrypoint; it is excluded from the public `v0.1.0` dependency and command
-surface and is planned for public release in `v0.2.0`. CLI, service, MCP, and
-Debug Agent packages do not import one another.
+entrypoint. Its public distribution remains deferred under the
+[distribution contract](specs/ci_packaging_distribution_contract.md#deferred-debug-agent-distribution).
+CLI, service, MCP, and Debug Agent packages do not import one another.
 
 ### MCP Server
 

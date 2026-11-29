@@ -40,7 +40,9 @@ release in the runner arguments. [Device Core quickstart](../README.md#2-connect
 
 Replace `command` and `args` in your client's local stdio entry with one of the
 following pairs. Use the absolute runner path on the machine where the client
-executes MCP.
+executes MCP. The examples pin the published 0.2.0 package. For a different
+published host release, replace the package pin with your Device Core version.
+For a source checkout, use the installed launcher from that checkout.
 
 | Runner command | `args` |
 |---|---|
