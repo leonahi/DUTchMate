@@ -224,7 +224,8 @@ checks do not replace protocol and capability negotiation.
 
 Trigger it for pull requests, pushes to `main`, and manual dispatch. Use minimum
 `contents: read` permissions and commit-pinned checkout, Python, and
-`astral-sh/setup-uv` actions with caching.
+`astral-sh/setup-uv` actions with caching. Grant `actions: read` only to the
+package-build job for its artifact lookup and download.
 
 Use:
 
@@ -242,7 +243,8 @@ The initial gate includes:
 - architecture contracts;
 - protocol schema/example contracts;
 - package-version, dependency, and entry-point contracts;
-- package builds and installed-artifact smoke tests.
+- package builds, installed-artifact smoke tests, and artifact round trips that
+  enforce the archive digest and compare the downloaded files to the build.
 
 Run the full suite on Ubuntu with Python 3.10 through 3.14. Run latest-Python
 clean-artifact and process smoke tests on macOS. Do not add pytest markers: the
