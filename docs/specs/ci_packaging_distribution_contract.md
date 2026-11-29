@@ -164,6 +164,10 @@ CI fails if any distribution version differs or an internal dependency lacks
 the exact synchronized constraint. Release version changes update the root and
 all six package declarations atomically.
 
+Keep the public runner examples and native MCP install links pinned to a
+published version. Update them together after production verification for the
+new release. The Registry manifest follows the synchronized source version.
+
 Host release tags use:
 
 ```text

@@ -8,11 +8,11 @@ Clients with local MCP support can also use the
 
 ## Prepare DUTchMate
 
-The bundled workflows target the twelve-tool MCP interface in DUTchMate host
-v0.2.0. Install the host package and start Device Core with your chosen backend
-using the [DUTchMate quickstart](../README.md#1-install-dutchmate). The agent
-plugin installation handles the registration and skills. Device Core starts
-separately.
+The bundled workflows target the twelve-tool MCP interface introduced in
+DUTchMate host v0.2.0. Install the host package and start Device Core with your
+chosen backend using the [DUTchMate quickstart](../README.md#1-install-dutchmate).
+The agent plugin installation handles the registration and skills. Device Core
+starts separately.
 
 The bundled MCP entry launches `dutchmate mcp` from the client's execution
 environment. Check that the installed command is available there:

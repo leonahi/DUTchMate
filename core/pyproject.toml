@@ -1,6 +1,6 @@
 [project]
 name = "dutchmate-core"
-version = "0.2.0"
+version = "0.2.1"
 description = "DUTchMate library for UART capture, device protocols, and session evidence."
 readme = { content-type = "text/markdown", text = """
 `dutchmate-core` implements the shared device runtime, protocol handling, and

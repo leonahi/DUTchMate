@@ -1,6 +1,6 @@
 [project]
 name = "dutchmate-mcp-server"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local stdio MCP adapter for DUTchMate device and UART tools."
 readme = { content-type = "text/markdown", text = """
 `dutchmate-mcp-server` exposes DUTchMate Device Core tools to coding agents
@@ -28,7 +28,7 @@ classifiers = [
   "Topic :: Software Development :: Embedded Systems",
 ]
 dependencies = [
-  "dutchmate-core==0.2.0",
+  "dutchmate-core==0.2.1",
   "httpx>=0.27",
   "mcp>=2.0,<3",
 ]

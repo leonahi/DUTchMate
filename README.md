@@ -37,8 +37,8 @@ the CLI, service, and MCP launcher together. If your shell cannot find
 then reopen your terminal.
 
 For a pinned installation or upgrade guidance, see the
-[v0.2.0 release notes](docs/releases/v0.2.0.md). To run from a checkout, see the
-[developer setup](docs/developer_guide.md#local-setup).
+[latest published release notes](https://github.com/leonahi/DUTchMate/releases/latest).
+To run from a checkout, see the [developer setup](docs/developer_guide.md#local-setup).
 
 ## 2. Connect your device
 
