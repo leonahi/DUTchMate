@@ -87,7 +87,7 @@ def _request_json(request: httpx.Request) -> object:
             "/dut/interact",
             {"data_b64": "AP8=", "duration_s": 0.25},
             {},
-            2.25,
+            3.25,
         ),
         (
             "send_uart",
@@ -96,7 +96,7 @@ def _request_json(request: httpx.Request) -> object:
             "/dut/uart/send",
             {"data_b64": "AP8="},
             {},
-            2.0,
+            38.579,
         ),
         ("reset_dut", {}, "POST", "/dut/reset", {"pulse_ms": 100}, {}, 2.0),
         (
@@ -233,7 +233,7 @@ async def test_v2_operation_preserves_completion_mode_and_timeout(method, comple
         await getattr(client, method)(**arguments)
 
     assert _request_json(requests[0]) == arguments
-    assert requests[0].extensions["timeout"]["read"] == timeout
+    assert requests[0].extensions["timeout"]["read"] == timeout + (method == "interact")
 
 
 @pytest.mark.parametrize("method", ["send_uart", "interact"])

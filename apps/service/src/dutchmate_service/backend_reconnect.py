@@ -31,6 +31,7 @@ from dutchmate_core.backends.selection import select_backend_settings
 from dutchmate_core.backends.settings import BackendSettings
 from dutchmate_core.connection import ConnectionLifecycleError
 from dutchmate_core.session_store.models import SessionPersistenceError
+from dutchmate_core.validation import LEGACY_ENHANCED_UART_BAUDRATE
 from dutchmate_core.workflows.capture import (
     CaptureEventSource,
     ReconnectedCaptureSource,
@@ -105,6 +106,7 @@ class OpenEnhancedHost(Protocol):
         port: str,
         baudrate: int,
         segment_id: int,
+        deadline: float | None = None,
     ) -> EnhancedReconnectHost: ...
 
 
@@ -426,15 +428,12 @@ class BackendReconnectCoordinator:
                     deadline = self._clock() + self._reconnect_timeout_s
                     reconnected = self._retry_idle(deadline=deadline)
                     if not reconnected and not self._stop_requested.is_set():
-                        selection_failed = getattr(
-                            self._source_owner, "reconnect_selection_failed", None
-                        )
-                        if (
-                            self._failure is not None
-                            and self._failure.context.get("reason") == "ambiguous_device"
-                            and callable(selection_failed)
+                        reason = self._failure.context.get("reason") if self._failure else None
+                        rejected = getattr(self._source_owner, "reconnect_rejected", None)
+                        if reason in ("ambiguous_device", "uart_configuration_failed") and callable(
+                            rejected
                         ):
-                            selection_failed("ambiguous_device")
+                            rejected(reason)
                         else:
                             self._source_owner.reconnect_timed_out()
                 finally:
@@ -460,7 +459,8 @@ class BackendReconnectCoordinator:
             except Exception as exc:
                 if isinstance(exc, ConnectionLifecycleError):
                     self._failure = exc
-                    if exc.context.get("reason") == "ambiguous_device":
+                    reason = exc.context.get("reason")
+                    if reason in ("ambiguous_device", "uart_configuration_failed"):
                         return False
                 if getattr(exc, "cleanup_confirmed", None) is False:
                     self._retain_close_error(exc)
@@ -629,8 +629,12 @@ class ReplaceableUartSender:
         with self._lock:
             self._sender = sender
 
-    def send_uart(self, data: bytes) -> BackendUartSendResult:
+    def send_uart(
+        self, data: bytes, *, timeout_s: float | None = None, cancellation: Event | None = None,
+    ) -> BackendUartSendResult:
         with self._lock:
+            if timeout_s is not None or cancellation is not None:
+                return self._sender.send_uart(data, timeout_s=timeout_s, cancellation=cancellation)
             return self._sender.send_uart(data)
 
 
@@ -717,6 +721,7 @@ def build_enhanced_capture_reconnect(
         info=expected_info,
         segment=None,
         tx_enabled=settings.tx_enabled,
+        baudrate=settings.baudrate,
     )
     return _build_async_enhanced_capture_reconnect(
         settings=settings,
@@ -751,25 +756,36 @@ def _build_async_enhanced_capture_reconnect(
         serial_port = selected.serial_port
         if serial_port is None:
             raise ValueError("Enhanced reconnect requires an explicit serial port")
-        host = open_host(
-            port=serial_port,
-            baudrate=settings.baudrate,
-            segment_id=segment_id,
-        )
+        if deadline is None:
+            raise ValueError("Enhanced reconnect requires a finite deadline")
         try:
+            host = open_host(
+                port=serial_port, baudrate=settings.baudrate, segment_id=segment_id,
+                deadline=deadline,
+            )
+        except BackendInputError as exc:
+            if (
+                exc.operation == "configure_uart"
+                and getattr(exc, "cleanup_confirmed", None) is True
+            ):
+                raise ConnectionLifecycleError(
+                    "service_unavailable", str(exc), reason="uart_configuration_failed",
+                ) from exc
+            raise
+        try:
+            snapshot = backend_snapshot(
+                info=host.info,
+                segment=host.segment,
+                tx_enabled=settings.tx_enabled,
+                baudrate=settings.baudrate,
+            )
             _require_matching_enhanced_snapshot(
                 replace(expected_snapshot, info=replace(expected_snapshot.info, port=serial_port))
                 if settings.topology == "native_usb_console"
                 and settings.usb_serial_number is not None
                 else expected_snapshot,
-                backend_snapshot(
-                    info=host.info,
-                    segment=host.segment,
-                    tx_enabled=settings.tx_enabled,
-                ),
+                snapshot,
             )
-            if deadline is None:
-                raise ValueError("Enhanced reconnect requires a finite deadline")
             while host.segment is None:
                 if stop_requested.is_set():
                     raise RuntimeError("backend reconnect coordinator is closing")
@@ -781,11 +797,7 @@ def _build_async_enhanced_capture_reconnect(
                 host.wait_for_segment(min(0.1, remaining_s))
             return ReconnectedCaptureSource(
                 source=host,
-                backend_snapshot=backend_snapshot(
-                    info=host.info,
-                    segment=host.segment,
-                    tx_enabled=settings.tx_enabled,
-                ),
+                backend_snapshot=replace(snapshot, segment=host.segment),
             )
         except BaseException as primary_error:
             cleanup_error = _close_unpublished_candidate(host)
@@ -815,6 +827,7 @@ def backend_snapshot(
     info: BackendInfo,
     segment: SegmentContext | None,
     tx_enabled: bool,
+    baudrate: int = LEGACY_ENHANCED_UART_BAUDRATE,
 ) -> BackendSnapshot:
     policy = BackendCapabilityPolicy(
         uart_send=UartSendCapabilityPolicy(tx_policy_enabled=tx_enabled)
@@ -825,6 +838,17 @@ def backend_snapshot(
         capability_policy=policy,
         segment=segment,
         integrity=integrity_for_backend(info.mode),
+        serial_provenance={
+            "baudrate": baudrate,
+            "data_bits": 8,
+            "parity": "none",
+            "stop_bits": 1,
+            "rtscts": False,
+            "xonxoff": False,
+            "configuration_source": (
+                "v1_baseline" if baudrate == LEGACY_ENHANCED_UART_BAUDRATE else "firmware_ack"
+            ),
+        } if info.mode == "enhanced" else None,
     )
 
 
@@ -869,6 +893,10 @@ def _require_matching_enhanced_snapshot(
         raise BackendInputError(
             "Reconnected Debug Helper capabilities changed",
             backend_mode="enhanced",
+        )
+    if replacement.serial_provenance != expected.serial_provenance:
+        raise BackendInputError(
+            "Reconnected Debug Helper UART configuration changed", backend_mode="enhanced",
         )
 
 

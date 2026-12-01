@@ -27,6 +27,7 @@ from dutchmate_core.device_connection.messages import (
     HelloMessage,
     UartMessage,
 )
+from dutchmate_core.validation import ENHANCED_UART_BAUDRATES
 
 DeviceMessage = (
     HelloMessage
@@ -50,7 +51,7 @@ _BUFFER_STATUS_KEYS = {
     "dropped_bytes_total",
     "overflow_events",
 }
-_COMMAND_SUCCESS_KEYS = {"ok", "timestamp_us", "bytes_accepted"}
+_COMMAND_SUCCESS_KEYS = {"ok", "timestamp_us", "bytes_accepted", "baudrate"}
 _COMMAND_ERROR_KEYS = {"ok", "error", "detail"}
 _MAX_HELLO_IDENTITY_BYTES = 64
 _MAX_COMMAND_ERROR_DETAIL_BYTES = 256
@@ -344,6 +345,13 @@ def _parse_command_success(payload: dict[str, Any]) -> CommandSuccessMessage:
         raise ProtocolValidationError(f"Unexpected command success field(s): {names}")
 
     timestamp_us = _optional_non_negative_int(payload, "timestamp_us", "Command success")
+    baudrate = None
+    if "baudrate" in payload:
+        baudrate = _required_positive_int(payload, "baudrate", "Command success")
+        if baudrate not in ENHANCED_UART_BAUDRATES or timestamp_us is None:
+            raise ProtocolValidationError("Invalid UART configuration acknowledgement")
+        if "bytes_accepted" in payload:
+            raise ProtocolValidationError("UART configuration acknowledgement includes TX fields")
     bytes_accepted = _optional_non_negative_int(
         payload,
         "bytes_accepted",
@@ -356,6 +364,7 @@ def _parse_command_success(payload: dict[str, Any]) -> CommandSuccessMessage:
     return CommandSuccessMessage(
         timestamp_us=timestamp_us,
         bytes_accepted=bytes_accepted,
+        baudrate=baudrate,
     )
 
 

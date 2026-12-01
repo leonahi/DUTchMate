@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from threading import Event
 from typing import cast
 
 from dutchmate_core.backends.contracts import (
@@ -46,6 +48,7 @@ from dutchmate_core.device_connection.transport import (
     TransportTimeoutError,
     TransportWriteError,
 )
+from dutchmate_core.validation import LEGACY_ENHANCED_UART_BAUDRATE, enhanced_uart_command_timeout_s
 
 DEFAULT_ENHANCED_COMMAND_TIMEOUT_S = 1.0
 _ENHANCED_PULSE_COMPLETION_MARGIN_S = 0.5
@@ -142,18 +145,24 @@ class AsyncEnhancedUartSender:
         self,
         transport: AsyncCommandTransport,
         *,
-        timeout_s: float = DEFAULT_ENHANCED_COMMAND_TIMEOUT_S,
+        baudrate: int = LEGACY_ENHANCED_UART_BAUDRATE,
+        timeout_s: float | None = None,
     ) -> None:
         self._transport = transport
+        self._baudrate = baudrate
         self._timeout_s = timeout_s
 
-    async def send_uart(self, data: bytes) -> BackendUartSendResult:
+    async def send_uart(
+        self, data: bytes, *, timeout_s: float | None = None, cancellation: Event | None = None,
+    ) -> BackendUartSendResult:
         command = uart_send_command(data)
+        budget = self._timeout_s
+        if budget is None:
+            budget = enhanced_uart_command_timeout_s(self._baudrate, len(data))
+        if timeout_s is not None:
+            budget = min(budget, timeout_s)
         try:
-            response = await self._transport.request(
-                command.to_ndjson(),
-                self._timeout_s,
-            )
+            response = await self._request(command.to_ndjson(), budget, cancellation)
         except TransportWriteError as exc:
             raise BackendWriteError(
                 str(exc),
@@ -170,7 +179,7 @@ class AsyncEnhancedUartSender:
             raise
         except ProtocolError as exc:
             raise backend_input_error_from_protocol(exc, operation="uart_send") from exc
-        except BackendInputError:
+        except (BackendInputError, BackendWriteError):
             raise
         except Exception as exc:
             raise BackendWriteError(
@@ -178,6 +187,31 @@ class AsyncEnhancedUartSender:
                 bytes_accepted=None,
             ) from exc
         return _uart_send_result(response, expected_bytes=len(data))
+
+    async def _request(
+        self, frame: bytes, timeout_s: float, cancellation: Event | None,
+    ) -> DeviceMessage:
+        if cancellation is None:
+            return await self._transport.request(frame, timeout_s)
+        if cancellation.is_set():
+            raise BackendWriteError(
+                "Enhanced UART send cancelled", bytes_accepted=0, error="cancelled",
+            )
+        request = asyncio.create_task(self._transport.request(frame, timeout_s))
+        try:
+            while not cancellation.is_set():
+                done, _ = await asyncio.wait({request}, timeout=0.025)
+                if done:
+                    return request.result()
+            if request.done():
+                return request.result()
+            raise BackendWriteError(
+                "Enhanced UART send cancelled", bytes_accepted=None, error="cancelled",
+            )
+        finally:
+            if not request.done():
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
 
 
 def _control_success_timestamp(

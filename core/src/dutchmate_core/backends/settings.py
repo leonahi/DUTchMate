@@ -8,7 +8,7 @@ from typing import Final
 from dutchmate_core.backends.contracts import BackendMode
 
 DEFAULT_BASIC_BAUDRATE: Final = 115200
-ENHANCED_BAUDRATE: Final = 460800
+DEFAULT_ENHANCED_BAUDRATE: Final = 115200
 DEFAULT_RECONNECT_TIMEOUT_S: Final = 5.0
 
 

@@ -78,7 +78,7 @@ class EpochHost(FakeEnhancedAsyncHost):
         self.configured.clear()
         super().close()
 
-    def send_uart(self, data):
+    def send_uart(self, data, **_options):
         result = super().send_uart(data)
         self.uart_sent.set()
         return result

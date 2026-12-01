@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager, suppress
 from typing import Protocol
 
 from dutchmate_core.backends.contracts import (
@@ -23,7 +23,10 @@ from dutchmate_core.backends.enhanced import (
     normalize_enhanced_hello,
     normalize_enhanced_message,
 )
-from dutchmate_core.device_connection.commands import ConfigurePowerSenseCommand
+from dutchmate_core.device_connection.commands import (
+    ConfigurePowerSenseCommand,
+    ConfigureUartCommand,
+)
 from dutchmate_core.device_connection.errors import ProtocolError
 from dutchmate_core.device_connection.messages import (
     CommandErrorMessage,
@@ -38,6 +41,7 @@ from dutchmate_core.device_connection.transport import (
     TransportWriteError,
     validate_host_command_frame,
 )
+from dutchmate_core.validation import LEGACY_ENHANCED_UART_BAUDRATE
 
 DEFAULT_ASYNC_READ_SIZE = 4096
 DEFAULT_ENHANCED_EVENT_QUEUE_CAPACITY = 256
@@ -70,6 +74,7 @@ class AsyncEnhancedSerialAdapter:
         writer: AsyncFrameWriter,
         port: str,
         segment_id: int,
+        baudrate: int = LEGACY_ENHANCED_UART_BAUDRATE,
         parser: NdjsonStreamParser | None = None,
         monotonic_clock: Callable[[], float] = time.monotonic,
         read_size: int = DEFAULT_ASYNC_READ_SIZE,
@@ -86,8 +91,14 @@ class AsyncEnhancedSerialAdapter:
         ):
             raise ValueError("Enhanced event queue capacity must be a positive integer")
         self._clock = monotonic_clock
+        self._uart_configuration = (
+            None if baudrate == LEGACY_ENHANCED_UART_BAUDRATE else ConfigureUartCommand(baudrate)
+        )
+        self._uart_ready = self._uart_configuration is None
+        self._uart_cutover_us: int | None = None
         self._power_sense_enabled = False
         self._pending_sense_enabled: bool | None = None
+        self._pending_uart_baudrate: int | None = None
         self._reader = reader
         self._writer = writer
         self._port = port
@@ -133,22 +144,43 @@ class AsyncEnhancedSerialAdapter:
         return self._segment
 
     async def start(self, timeout_s: float) -> BackendInfo:
-        """Start the sole reader and wait for its normalized hello."""
-
-        _validate_timeout(timeout_s, field="Enhanced hello timeout")
+        """Start the sole reader and verify the requested DUT UART rate."""
         async with self._start_lock:
-            self._raise_if_terminal()
-            if self._info is not None:
-                return self._info
-            if self._reader_task is None:
-                self._hello_waiter = asyncio.get_running_loop().create_future()
-                self._hello_waiter.add_done_callback(_consume_hello_waiter_exception)
-                self._reader_task = asyncio.create_task(
-                    self._read_loop(),
-                    name="dutchmate-enhanced-serial-reader",
+            info = await self._start_hello(timeout_s)
+            configuration = self._uart_configuration
+            if configuration is not None and not self._uart_ready:
+                response = await self._request(
+                    configuration.to_ndjson(), timeout_s, uart_baudrate=configuration.baudrate,
                 )
-            waiter = self._hello_waiter
-            assert waiter is not None
+                if isinstance(response, CommandErrorMessage):
+                    detail = (
+                        "Update the helper firmware or explicitly select 460800 for a 460800 DUT."
+                        if response.error in {"invalid_argument", "invalid_command"}
+                        else response.detail
+                    )
+                    error = BackendInputError(
+                        f"Debug Helper rejected {configuration.baudrate} baud: {detail}",
+                        operation="configure_uart", backend_mode="enhanced",
+                    )
+                    await self._terminate(error)
+                    raise error
+                self._raise_if_terminal()
+            return info
+
+    async def _start_hello(self, timeout_s: float) -> BackendInfo:
+        _validate_timeout(timeout_s, field="Enhanced hello timeout")
+        self._raise_if_terminal()
+        if self._info is not None:
+            return self._info
+        if self._reader_task is None:
+            self._hello_waiter = asyncio.get_running_loop().create_future()
+            self._hello_waiter.add_done_callback(_consume_hello_waiter_exception)
+            self._reader_task = asyncio.create_task(
+                self._read_loop(),
+                name="dutchmate-enhanced-serial-reader",
+            )
+        waiter = self._hello_waiter
+        assert waiter is not None
         try:
             return await self._wait_for_hello(waiter, timeout_s)
         except asyncio.TimeoutError as exc:
@@ -205,6 +237,9 @@ class AsyncEnhancedSerialAdapter:
                         backend_input_error_from_protocol(self._parser.terminal_error)
                     )
                     return
+                if not self._uart_ready:
+                    # A stream of pre-cutover frames must not starve the opener.
+                    await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise
         except (BackendDisconnectedError, BackendInputError) as exc:
@@ -251,6 +286,14 @@ class AsyncEnhancedSerialAdapter:
                 return
             timestamp_us = enhanced_message_timestamp_us(message)
             if timestamp_us is not None:
+                if not self._uart_ready:
+                    continue
+                if self._uart_cutover_us is not None and timestamp_us < self._uart_cutover_us:
+                    self._set_terminal(BackendInputError(
+                        "Enhanced event timestamp precedes the UART configuration cutover",
+                        operation="configure_uart", backend_mode="enhanced",
+                    ))
+                    return
                 if segment is None:
                     segment = enhanced_segment_context(
                         self._segment_id,
@@ -285,6 +328,19 @@ class AsyncEnhancedSerialAdapter:
                         )
                     )
                     break
+                if isinstance(message, CommandSuccessMessage):
+                    requested = self._pending_uart_baudrate
+                    if message.baudrate != requested or (
+                        requested is not None and message.timestamp_us is None
+                    ):
+                        self._set_terminal(BackendInputError(
+                            "Enhanced UART configuration acknowledgement does not match request",
+                            operation="configure_uart", backend_mode="enhanced",
+                        ))
+                        break
+                    if requested is not None:
+                        self._uart_cutover_us = message.timestamp_us
+                        self._uart_ready = True
                 if self._pending_sense_enabled is not None and isinstance(
                     message, CommandSuccessMessage
                 ):
@@ -362,40 +418,62 @@ class AsyncEnhancedSerialAdapter:
         response = await self._request(command, timeout_s, sense_enabled=enabled)
         return isinstance(response, CommandSuccessMessage)
 
+    @asynccontextmanager
+    async def _command_slot(self, deadline: float) -> AsyncIterator[None]:
+        loop = asyncio.get_running_loop()
+        acquire = asyncio.create_task(self._command_lock.acquire())
+        try:
+            ready, _ = await asyncio.wait({acquire}, timeout=deadline - loop.time())
+            if not ready or loop.time() >= deadline:
+                raise TransportTimeoutError("Timed out waiting for the Enhanced command slot")
+            yield
+        finally:
+            if not acquire.done():
+                acquire.cancel()
+                with suppress(asyncio.CancelledError):
+                    await acquire
+            if not acquire.cancelled() and acquire.result():
+                self._command_lock.release()
+
     async def _request(
-        self, command: bytes, timeout_s: float, *, sense_enabled: bool | None = None
+        self, command: bytes, timeout_s: float, *, sense_enabled: bool | None = None,
+        uart_baudrate: int | None = None,
     ) -> DeviceMessage:
         validate_host_command_frame(command)
         _validate_timeout(timeout_s, field="Enhanced command timeout")
-        async with self._command_lock:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_s
+        async with self._command_slot(deadline):
             self._raise_if_terminal()
-            response: asyncio.Future[DeviceMessage] = asyncio.get_running_loop().create_future()
+            response: asyncio.Future[DeviceMessage] = loop.create_future()
             response.add_done_callback(_consume_response_waiter_exception)
             self._pending_response = response
             self._pending_sense_enabled = sense_enabled
+            self._pending_uart_baudrate = uart_baudrate
             try:
                 write_task = asyncio.create_task(
                     self._writer.write_frame(command),
                     name="dutchmate-enhanced-serial-writer",
                 )
                 self._active_write_task = write_task
-                try:
-                    await write_task
-                finally:
-                    if self._active_write_task is write_task:
-                        self._active_write_task = None
-                try:
-                    return await asyncio.wait_for(asyncio.shield(response), timeout_s)
-                except asyncio.TimeoutError as exc:
-                    timeout = TransportTimeoutError(
-                        "Timed out waiting for Enhanced command response"
-                    )
-                    disconnected = BackendDisconnectedError(
-                        "Enhanced command response timed out; connection closed"
-                    )
-                    self._set_terminal(disconnected, cancel_pending_response=True)
-                    await self._terminate(disconnected)
-                    raise timeout from exc
+                written, _ = await asyncio.wait({write_task}, timeout=deadline - loop.time())
+                if not written or loop.time() >= deadline:
+                    raise asyncio.TimeoutError
+                write_task.result()
+                self._active_write_task = None
+                replied, _ = await asyncio.wait({response}, timeout=deadline - loop.time())
+                if not replied or loop.time() >= deadline:
+                    raise asyncio.TimeoutError
+                return response.result()
+            except asyncio.TimeoutError as exc:
+                disconnected = BackendDisconnectedError(
+                    "Enhanced command response timed out; connection closed"
+                )
+                self._set_terminal(disconnected, cancel_pending_response=True)
+                await self._terminate(disconnected)
+                raise TransportTimeoutError(
+                    "Timed out waiting for Enhanced command response",
+                ) from exc
             except TransportWriteError:
                 disconnected = BackendDisconnectedError(
                     "Enhanced command write failed; connection closed"
@@ -414,9 +492,11 @@ class AsyncEnhancedSerialAdapter:
                 await asyncio.shield(self._terminate(disconnected))
                 raise
             finally:
+                self._active_write_task = None
                 if self._pending_response is response:
                     self._pending_response = None
                     self._pending_sense_enabled = None
+                    self._pending_uart_baudrate = None
 
     def _complete_hello_waiter(self) -> None:
         info = self._info

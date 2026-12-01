@@ -400,6 +400,7 @@ def test_enhanced_startup_selects_one_async_host(
         baudrate: int,
         segment_id: int,
         monotonic_clock: Callable[[], float],
+        deadline: float | None = None,
     ) -> FakeEnhancedAsyncHost:
         opened.append((port, baudrate, segment_id))
         return host
@@ -516,6 +517,7 @@ def test_enhanced_startup_idle_reconnect_restores_existing_status(
         baudrate: int,
         segment_id: int,
         monotonic_clock: Callable[[], float],
+        deadline: float | None = None,
     ) -> FakeEnhancedAsyncHost:
         opened.append((port, baudrate, segment_id))
         host = hosts.pop(0)
@@ -1046,6 +1048,7 @@ def test_enhanced_startup_recorder_reopens_with_async_host(
         baudrate: int,
         segment_id: int,
         monotonic_clock: Callable[[], float],
+        deadline: float | None = None,
     ) -> FakeEnhancedAsyncHost:
         assert port == "/dev/ttyACM0"
         assert baudrate == 460800
@@ -1147,6 +1150,7 @@ def test_enhanced_reconnect_rejects_changed_device_identity(
         baudrate: int,
         segment_id: int,
         monotonic_clock: Callable[[], float],
+        deadline: float | None = None,
     ) -> FakeEnhancedAsyncHost:
         del port, baudrate
         if not hosts:

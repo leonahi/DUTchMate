@@ -37,7 +37,7 @@ class Sender:
         self.on_send = lambda: None
         self.device_timestamp_us = 10
 
-    def send_uart(self, data: bytes) -> BackendUartSendResult:
+    def send_uart(self, data: bytes, **_options: object) -> BackendUartSendResult:
         self.calls.append(data)
         self.on_send()
         return BackendUartSendResult(

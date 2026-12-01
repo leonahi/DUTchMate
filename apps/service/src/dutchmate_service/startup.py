@@ -159,24 +159,31 @@ def build_startup_runtime(
 
     # Every physical connection must timestamp receipts in the status clock's domain.
     open_enhanced_host = partial(open_enhanced_async_host, monotonic_clock=reconnect_clock)
+    deadline = reconnect_clock() + profile.reconnect_timeout_s
     enhanced_host = open_enhanced_host(
         port=serial_port,
         baudrate=backend_settings.baudrate,
         segment_id=0,
+        deadline=deadline,
     )
-    segment = enhanced_host.segment or enhanced_host.wait_for_segment(
-        profile.reconnect_timeout_s
-    )
-    if segment is None:
+    try:
+        remaining = deadline - reconnect_clock()
+        segment = enhanced_host.segment or (
+            enhanced_host.wait_for_segment(remaining) if remaining > 0 else None
+        )
+        if segment is None or reconnect_clock() >= deadline:
+            raise DeviceCoreRuntimeError(
+                "Enhanced backend did not establish timestamp provenance before startup"
+            )
+    except BaseException:
         with suppress(BaseException):
             enhanced_host.close()
-        raise DeviceCoreRuntimeError(
-            "Enhanced backend did not establish timestamp provenance before startup"
-        )
+        raise
     initial_snapshot = backend_snapshot(
         info=enhanced_host.info,
         segment=segment,
         tx_enabled=backend_settings.tx_enabled,
+        baudrate=backend_settings.baudrate,
     )
     recorder = ContinuousEvidenceRecorder(
         source=enhanced_host,

@@ -12,11 +12,20 @@ CONTROL_CHANNEL_ORDER: Final = ("CTRL0", "CTRL1", "CTRL2", "CTRL3")
 def format_status(payload: Mapping[str, object]) -> str:
     """Format the service status payload for human-readable CLI output."""
 
+    configured_uart = _format_effective_uart(payload.get("effective_profile"))
+    uart_lines = [f"Effective UART: {configured_uart}"]
+    if "applied_uart" in payload:
+        applied_uart = _as_mapping(payload["applied_uart"])
+        applied = "unavailable" if applied_uart is None else (
+            f"{_display(applied_uart.get('baudrate'))} baud "
+            f"({_display(applied_uart.get('configuration_source'))})"
+        )
+        uart_lines = [f"Profile UART: {configured_uart}", f"Applied UART: {applied}"]
     lines = [
         "Service: running",
         f"Backend: {_display(payload.get('backend_mode'))}",
         f"Profile: {_format_profile(payload)}",
-        f"Effective UART: {_format_effective_uart(payload.get('effective_profile'))}",
+        *uart_lines,
         f"Operations: {_format_operations(payload.get('active_operations'))}",
         f"Session: {_display(payload.get('active_session_id'))}",
         f"Commanded boot mode: {_display(payload.get('commanded_boot_mode'))}",

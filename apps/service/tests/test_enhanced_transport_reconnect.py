@@ -3,6 +3,7 @@
 import json
 import time
 from contextlib import suppress
+from functools import partial
 from threading import Event
 
 import pytest
@@ -17,6 +18,7 @@ from dutchmate_service import startup
 from dutchmate_service.app import create_app
 from dutchmate_service.enhanced_async import open_enhanced_async_host
 
+resolve_legacy_profile = partial(resolve_dut_profile, baudrate=460800)
 
 @pytest.mark.parametrize("close_mode", ["closed", "failed", "incomplete", "unknown"])
 def test_terminal_read_cleanup_controls_replacement_opening_and_profile_ack_order(
@@ -41,7 +43,7 @@ def test_terminal_read_cleanup_controls_replacement_opening_and_profile_ack_orde
         return host
 
     monkeypatch.setattr(startup, "open_enhanced_async_host", open_host)
-    profile = resolve_dut_profile(
+    profile = resolve_legacy_profile(
         parse_dut_profile_config(
             {
                 "backend": {
@@ -196,7 +198,7 @@ def test_observation_startup_without_controls_and_fresh_reacquire(
         return open_enhanced_async_host(**kwargs, open_adapter=open_adapter)
 
     monkeypatch.setattr(startup, "open_enhanced_async_host", open_host)
-    profile = resolve_dut_profile(
+    profile = resolve_legacy_profile(
         parse_dut_profile_config(
             {
                 "backend": {"mode": "enhanced", "serial_port": "/test/pipe"},
@@ -269,7 +271,7 @@ def test_congested_uart_and_voltage_preserve_bytes_and_automatic_reconnect(tmp_p
         "open_enhanced_async_host",
         lambda **kw: open_enhanced_async_host(**kw, open_adapter=open_adapter),
     )
-    profile = resolve_dut_profile(
+    profile = resolve_legacy_profile(
         parse_dut_profile_config(
             {
                 "backend": {"mode": "enhanced", "serial_port": "/test/pipe"},
@@ -385,7 +387,7 @@ def test_staged_observation_setup_drains_more_than_serial_fifo_capacity(tmp_path
         "open_enhanced_async_host",
         lambda **kw: open_enhanced_async_host(**kw, open_adapter=open_adapter),
     )
-    profile = resolve_dut_profile(
+    profile = resolve_legacy_profile(
         parse_dut_profile_config(
             {
                 "backend": {"mode": "enhanced", "serial_port": "/test/pipe"},
@@ -433,7 +435,7 @@ def test_injected_clock_ages_real_voltage_across_connection_boundaries(
         return open_enhanced_async_host(**kwargs, open_adapter=open_adapter)
 
     monkeypatch.setattr(startup, "open_enhanced_async_host", open_host)
-    profile = resolve_dut_profile(parse_dut_profile_config({
+    profile = resolve_legacy_profile(parse_dut_profile_config({
         "backend": {"mode": "enhanced", "serial_port": "/test/pipe"},
         "hardware": {"dut_io_voltage": 3.3},
     }))

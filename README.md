@@ -59,6 +59,10 @@ dutchmate status
 For the Debug Helper, use `dutchmate start --backend enhanced` instead. Follow
 the [wiring guide](hardware/firmware/rp2350_debug_helper/README.md#revision-a-mapping)
 to connect its DUT_VIO reference to the DUT's logic supply.
+The configurable Enhanced host defaults to 115200 baud. Pin an existing
+460800 setup with `dutchmate start --backend enhanced --baudrate 460800`.
+Other rates require configurable helper firmware. See the
+[Enhanced UART migration notes](docs/developer_guide.md#start-the-device-core-service).
 
 ## 3. Connect your coding agent
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from threading import Event
+from time import monotonic
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -63,10 +65,12 @@ class UartSendWorkflow:
         sender: UartSender,
         wall_clock: Callable[[], datetime] | None = None,
         attempt_id_factory: Callable[[], str] | None = None,
+        monotonic_clock: Callable[[], float] = monotonic,
     ) -> None:
         self._sender = sender
         self._wall_clock = wall_clock or (lambda: datetime.now(timezone.utc))
         self._attempt_id_factory = attempt_id_factory or (lambda: str(uuid4()))
+        self._monotonic_clock = monotonic_clock
 
     def run(
         self,
@@ -74,6 +78,9 @@ class UartSendWorkflow:
         *,
         recorder: ContinuousEvidenceRecorder,
         operation_id: str | None = None,
+        deadline: float | None = None,
+        minimum_wire_time_s: float = 0.0,
+        cancellation: Event | None = None,
     ) -> UartSendResult:
         connection_generation = recorder.capture_source_health().connection_generation
         attempt_id = self._attempt_id_factory()
@@ -84,7 +91,18 @@ class UartSendWorkflow:
             transformation=payload.transformation(),
         )
         try:
-            backend_result = self._sender.send_uart(payload.data)
+            remaining = None if deadline is None else deadline - self._monotonic_clock()
+            if remaining is not None and remaining <= minimum_wire_time_s:
+                raise BackendWriteError(
+                    "Remaining Interact time cannot accommodate the UART payload",
+                    bytes_accepted=0, error="timeout",
+                )
+            if cancellation is None and remaining is None:
+                backend_result = self._sender.send_uart(payload.data)
+            else:
+                backend_result = self._sender.send_uart(
+                    payload.data, timeout_s=remaining, cancellation=cancellation,
+                )
             if backend_result.bytes_accepted != len(payload.data):
                 raise BackendWriteError(
                     "UART backend did not accept the complete payload",
@@ -105,7 +123,7 @@ class UartSendWorkflow:
                 context={
                     "attempt_id": attempt_id,
                     "bytes_accepted": accepted,
-                    "may_have_reached_dut": True,
+                    "may_have_reached_dut": accepted != 0,
                     "connection_interrupted": interrupted,
                 },
             ) from exc

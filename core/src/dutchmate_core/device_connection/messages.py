@@ -86,6 +86,7 @@ class CommandSuccessMessage:
 
     timestamp_us: int | None = None
     bytes_accepted: int | None = None
+    baudrate: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

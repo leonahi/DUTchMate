@@ -34,6 +34,30 @@ HELLO_FRAME = (
 UART_FRAME = b'{"type":"uart","channel":0,"timestamp_us":1,"data_b64":"WA=="}\n'
 
 
+async def test_enhanced_baud_ack_gates_same_read_evidence() -> None:
+    reader = FakeAsyncSerialReader()
+    writer = FakeAsyncFrameWriter()
+    adapter = AsyncEnhancedSerialAdapter(
+        reader=reader, writer=writer, port="/dev/test", segment_id=7, baudrate=300,
+    )
+    opened = asyncio.create_task(adapter.start(0.5))
+    try:
+        reader.feed(HELLO_FRAME + UART_FRAME)
+        assert await asyncio.wait_for(writer.written.get(), 0.5) == (
+            b'{"cmd":"configure_uart","baudrate":300}\n'
+        )
+        assert adapter.segment is None
+        reader.feed(
+            b'{"ok":true,"timestamp_us":20,"baudrate":300}\n'
+            b'{"type":"uart","channel":0,"timestamp_us":21,"data_b64":"WQ=="}\n'
+        )
+        await opened
+        assert await adapter.receive_event(0.5) == UartReceiveEvent(7, 0, 0, b"Y")
+        assert adapter.segment == enhanced_segment_context(7, 21)
+    finally:
+        await adapter.close()
+
+
 class FakeAsyncSerialReader:
     def __init__(self) -> None:
         self.outcomes: asyncio.Queue[bytes | Exception] = asyncio.Queue()
@@ -321,6 +345,27 @@ async def test_concurrent_requests_write_only_one_frame_at_a_time() -> None:
     reader.feed(b'{"ok":false,"error":"timeout","detail":"busy"}\n')
     assert await second == CommandErrorMessage(error="timeout", detail="busy")
     await adapter.close()
+
+
+async def test_queued_command_expires_without_dispatch_or_disturbing_owner() -> None:
+    reader = FakeAsyncSerialReader()
+    writer = FakeAsyncFrameWriter()
+    reader.feed(HELLO_FRAME)
+    adapter = make_adapter(reader, writer)
+    await adapter.start(0.1)
+    owner = asyncio.create_task(adapter.request(b'{"cmd":"one"}\n', 1.0))
+    await writer.written.get()
+    queued = asyncio.create_task(adapter.request(b'{"cmd":"two"}\n', 0.01))
+    try:
+        with pytest.raises(TransportTimeoutError, match="command slot"):
+            await asyncio.wait_for(asyncio.shield(queued), 0.2)
+        reader.feed(b'{"ok":true,"timestamp_us":1}\n')
+        assert await owner == CommandSuccessMessage(timestamp_us=1)
+        assert writer.frames == [b'{"cmd":"one"}\n']
+    finally:
+        queued.cancel()
+        await adapter.close()
+        await asyncio.gather(owner, queued, return_exceptions=True)
 
 
 async def test_request_rejects_invalid_frames_before_writer() -> None:

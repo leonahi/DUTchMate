@@ -13,15 +13,7 @@ from dutchmate_core.device_connection.errors import (
     ProtocolValidationError,
 )
 from dutchmate_core.validation import (
-    VALID_GPIO_CONTROL_CHANNELS as VALID_GPIO_CONTROL_CHANNELS,
-)
-from dutchmate_core.validation import (
-    VALID_GPIO_LEVELS as VALID_GPIO_LEVELS,
-)
-from dutchmate_core.validation import (
-    VALID_GPIO_MODES as VALID_GPIO_MODES,
-)
-from dutchmate_core.validation import (
+    ENHANCED_UART_BAUDRATES,
     GpioControlChannel,
     GpioControlMode,
     GpioLevel,
@@ -30,10 +22,33 @@ from dutchmate_core.validation import (
     validate_gpio_mode_configuration,
     validate_reset_pulse,
 )
+from dutchmate_core.validation import (
+    VALID_GPIO_CONTROL_CHANNELS as VALID_GPIO_CONTROL_CHANNELS,
+)
+from dutchmate_core.validation import (
+    VALID_GPIO_LEVELS as VALID_GPIO_LEVELS,
+)
+from dutchmate_core.validation import (
+    VALID_GPIO_MODES as VALID_GPIO_MODES,
+)
 
 GpioMode: TypeAlias = GpioControlMode
 ControlState: TypeAlias = Literal["active", "idle"]
 MAX_HOST_FRAME_BYTES: Final = 2048
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigureUartCommand:
+    """Apply one nominal DUT UART rate for the current helper epoch."""
+
+    baudrate: int
+
+    def __post_init__(self) -> None:
+        if type(self.baudrate) is not int or self.baudrate not in ENHANCED_UART_BAUDRATES:
+            raise ProtocolValidationError("Unsupported Enhanced UART baud rate")
+
+    def to_ndjson(self) -> bytes:
+        return _encode_payload({"cmd": "configure_uart", "baudrate": self.baudrate})
 
 
 @dataclass(frozen=True, slots=True)

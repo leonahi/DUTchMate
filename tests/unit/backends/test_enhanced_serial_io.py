@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib
+import os
 import threading
 from collections.abc import Callable
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ import pytest
 from dutchmate_core.backends import BackendInfo, BackendInputError
 from dutchmate_core.backends.enhanced_serial_io import (
     _OwnedStreamReader,
+    _ReceiveSerialPort,
     _serial_asyncio_opener,
     _ThreadedSerialFrameWriter,
     open_async_enhanced_serial_adapter,
@@ -131,6 +133,7 @@ class ThreadTrackingSerial:
 class DtrControlledSerial:
     def __init__(self, events: list[object]) -> None:
         self.events = events
+        self.is_open = False
 
     @property
     def dtr(self) -> bool:
@@ -142,16 +145,18 @@ class DtrControlledSerial:
 
     def open(self) -> None:
         self.events.append("open")
+        self.is_open = True
 
     def reset_input_buffer(self) -> None:
         self.events.append("reset_input_buffer")
 
     def close(self) -> None:
         self.events.append("close")
+        self.is_open = False
 
 
 class AttachedSerialTransport:
-    def __init__(self, serial_port: DtrControlledSerial) -> None:
+    def __init__(self, serial_port: _ReceiveSerialPort) -> None:
         self.serial_port = serial_port
         self.closed = False
 
@@ -188,10 +193,10 @@ async def test_production_opener_holds_dtr_low_before_starting_epoch(
     async def connection_for_serial(
         loop: asyncio.AbstractEventLoop,
         protocol_factory: Callable[[], asyncio.Protocol],
-        attached_serial: DtrControlledSerial,
+        attached_serial: _ReceiveSerialPort,
     ) -> tuple[AttachedSerialTransport, object]:
         del loop
-        events.append(("attach_reader", attached_serial))
+        events.append(("attach_reader", attached_serial.command_port))
         protocol = protocol_factory()
         return AttachedSerialTransport(attached_serial), protocol
 
@@ -230,9 +235,9 @@ async def test_production_opener_holds_dtr_low_before_starting_epoch(
         ),
         ("dtr", False),
         "open",
-        ("attach_reader", serial_port),
-        "reset_input_buffer",
         ("sleep", 0.1),
+        "reset_input_buffer",
+        ("attach_reader", serial_port),
         ("dtr", True),
     ]
 
@@ -264,7 +269,70 @@ async def test_production_opener_closes_serial_if_reader_attachment_fails(
             limit=65536,
         )
 
-    assert events == [("dtr", False), "open", "close"]
+    assert events == [("dtr", False), "open", "reset_input_buffer", "close"]
+
+
+async def test_production_opener_detaches_transport_if_dtr_assertion_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FailedDtrSerial(DtrControlledSerial):
+        @DtrControlledSerial.dtr.setter
+        def dtr(self, value: bool) -> None:
+            if value:
+                raise OSError("DTR assertion failed")
+
+    serial_port = FailedDtrSerial([])
+    writer = FakeStreamWriter(serial_port)
+
+    async def attach(*_args: object) -> tuple[FakeStreamTransport, object]:
+        return writer.transport, object()
+
+    modules = {
+        "serial": SimpleNamespace(serial_for_url=lambda *args, **kwargs: serial_port),
+        "serial_asyncio": SimpleNamespace(connection_for_serial=attach),
+    }
+    monkeypatch.setattr(importlib, "import_module", lambda name: modules[name])
+    monkeypatch.setattr(asyncio, "StreamWriter", lambda *_args: writer)
+
+    with pytest.raises(OSError, match="DTR assertion failed") as failure:
+        await _serial_asyncio_opener()(url="/dev/test", baudrate=115200, limit=65536)
+    assert writer.close_count == 1
+    assert writer.transport.serial_port is None and not serial_port.is_open
+    assert failure.value.cleanup_confirmed is True
+
+
+async def test_production_transport_never_flushes_command_bytes_on_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ReadableSerial(DtrControlledSerial, ThreadTrackingSerial):
+        def __init__(self, fd: int) -> None:
+            DtrControlledSerial.__init__(self, [])
+            ThreadTrackingSerial.__init__(self, [])
+            self.fd = fd
+
+        def fileno(self) -> int:
+            return self.fd
+
+    serial_asyncio = importlib.import_module("serial_asyncio")
+    read_fd, write_fd = os.pipe()
+    serial_port = ReadableSerial(read_fd)
+    modules = {
+        "serial": SimpleNamespace(serial_for_url=lambda *args, **kwargs: serial_port),
+        "serial_asyncio": serial_asyncio,
+    }
+    monkeypatch.setattr(importlib, "import_module", lambda name: modules[name])
+    try:
+        _, stream_writer = await _serial_asyncio_opener()(
+            url="/dev/test", baudrate=115200, limit=65536,
+        )
+        stream_writer.close()
+        await stream_writer.wait_closed()
+
+        assert not serial_port.is_open
+        assert serial_port.flush_threads == []
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
 
 
 async def test_owned_stream_reader_delegates_reads_and_shares_close_completion() -> None:
@@ -345,6 +413,39 @@ async def test_threaded_writer_preserves_partial_acceptance_error() -> None:
     assert raised.value.frame_bytes_accepted == 2
     assert raised.value.error == "hardware_fault"
     assert serial.flush_count == 0
+
+
+async def test_closure_is_unconfirmed_while_cancelled_write_still_owns_driver(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = threading.Event()
+
+    class BlockingSerial(ThreadTrackingSerial):
+        def write(self, data: bytes) -> int:
+            self.written.set()
+            release.wait(2.0)
+            return len(data)
+
+    monkeypatch.setattr(
+        "dutchmate_core.backends.enhanced_serial_io.DEFAULT_ENHANCED_CLOSE_TIMEOUT_SECONDS", 0.05,
+    )
+    serial_port = BlockingSerial([])
+    serial_port.is_open = True
+    reader = FakeStreamReader()
+    reader.chunks.put_nowait(HELLO_FRAME)
+    stream = FakeStreamWriter(serial_port)
+    adapter = await open_async_enhanced_serial_adapter(
+        port="/dev/test", segment_id=0, open_connection=RecordingOpener(reader, stream),
+    )
+    try:
+        with pytest.raises(TransportTimeoutError):
+            await adapter.request(b'{"cmd":"test"}\n', 0.05)
+        assert serial_port.written.is_set()
+        assert stream.transport.serial_port is None
+        with pytest.raises(RuntimeError, match="command write"):
+            await adapter.close()
+    finally:
+        release.set()
 
 
 async def test_factory_returns_started_adapter_and_writes_on_stream_serial() -> None:

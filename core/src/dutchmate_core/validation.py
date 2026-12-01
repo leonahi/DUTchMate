@@ -31,9 +31,34 @@ MAX_SERIAL_PORT_BYTES: Final = 4096
 MAX_CAPTURE_DURATION_S: Final = 300.0
 MAX_WAIT_PATTERN_BYTES: Final = 256
 MAX_UART_SEND_BYTES: Final = 1024
+ENHANCED_UART_BAUDRATES: Final = (
+    300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600,
+    115200, 230400, 460800, 921600,
+)
+LEGACY_ENHANCED_UART_BAUDRATE: Final = 460800
+UART_ACTION_ADMISSION_TIMEOUT_S: Final = 1.0
+UART_ACTION_RESULT_GRACE_S: Final = 2.0
 _MIB_BYTES: Final = 1024 * 1024
 DEFAULT_SESSION_MAX_SIZE_MB: Final = 50
 VALID_BOOT_MODES: Final = frozenset({"normal", "bootloader"})
+
+
+def enhanced_uart_wire_time_s(baudrate: int, length: int) -> float:
+    """Worst qualified 8N1 wire time, rounded up to whole milliseconds."""
+    denominator = 99 * baudrate
+    return ((1_000_000 * length + denominator - 1) // denominator) / 1000
+
+
+def enhanced_uart_command_timeout_s(baudrate: int, length: int) -> float:
+    """Budget the wire transfer, firmware scheduling and USB command exchange."""
+    if baudrate == LEGACY_ENHANCED_UART_BAUDRATE:
+        return 1.0
+    return enhanced_uart_wire_time_s(baudrate, length) + 1.1
+
+
+MAX_ENHANCED_UART_COMMAND_TIMEOUT_S: Final = enhanced_uart_command_timeout_s(
+    min(ENHANCED_UART_BAUDRATES), MAX_UART_SEND_BYTES
+)
 
 IdentifierValidationReason: TypeAlias = Literal[
     "invalid_type",

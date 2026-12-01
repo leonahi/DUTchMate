@@ -192,6 +192,14 @@ contract. Bounded operations observe published durable tails and read stable UAR
 records through operation-local seek cursors; they never call the physical
 backend source or rescan accumulated UART history under the store mutation lock.
 
+For startup and replacement Enhanced connections, the Enhanced adapter confirms
+the DUT UART rate before handing the source to the recorder. Its sole reader
+uses the `configure_uart` acknowledgement to admit only post-cutover events for
+negotiated rates. The service snapshots the confirmed rate with the segment
+and reuses the active profile on every ownership attempt. The runtime keeps an
+Interact's TX bound within the original operation deadline. The Enhanced
+adapter owns the wire-time command budget and transport cancellation.
+
 For replacement Enhanced connections, the runtime installs a required
 initialization callback on the recorder. The recorder persists the replacement
 segment, the runtime reuses canonical audited GPIO configuration from the
@@ -559,7 +567,7 @@ owns validation order, state transitions, and deterministic behavior; service
 code owns request/response serialization and HTTP error mapping.
 
 The service accepts one explicit Basic/Enhanced selection. Basic opens a raw
-serial port without `hello`. Enhanced validates `hello`, waits for timestamp
+serial port without `hello`. Enhanced validates `hello`, verifies the UART rate, waits for timestamp
 provenance while its async adapter buffers interleaved events, and then transfers
 the host to the recorder without adding a reader. The service-owned reconnect
 coordinator owns physical reopen callbacks; the core recorder remains the stable
