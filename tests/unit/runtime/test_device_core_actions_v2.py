@@ -253,7 +253,9 @@ def test_service_byte_payload_interact_and_reset_contracts(tmp_path):
 
     from dutchmate_service.app import create_app
 
-    runtime, recorder, _, _, _, _ = setup_runtime(tmp_path)
+    clock = FakeMonotonicClock()
+    runtime, recorder, _, _, sender, _ = setup_runtime(tmp_path, capture_clock=clock)
+    window_s = 0.01
     client = TestClient(create_app(runtime))
     try:
         response = client.post("/dut/uart/send", json={"data_b64": "AP8="})
@@ -266,13 +268,14 @@ def test_service_byte_payload_interact_and_reset_contracts(tmp_path):
             {"cmd": "go", "append_newline": True},
         ]:
             assert client.post("/dut/uart/send", json=invalid).status_code == 400
+        sender.on_send = lambda: clock.advance(window_s)
         response = client.post(
             "/dut/interact",
             json={
                 "text": "go",
                 "line_ending": "none",
                 "conditions": [{"pattern": "NEVER"}],
-                "timeout_s": 0.01,
+                "timeout_s": window_s,
             },
         )
         assert response.status_code == 200
@@ -456,15 +459,18 @@ def test_interact_shutdown_cancels_and_releases_lease(tmp_path):
 def test_interact_deadline_during_disconnect_is_disconnected(tmp_path):
     from dutchmate_core.backends import BackendDisconnectedError
 
-    runtime, recorder, _, source, sender, _ = setup_runtime(tmp_path)
+    clock = FakeMonotonicClock()
+    runtime, recorder, _, source, sender, _ = setup_runtime(tmp_path, capture_clock=clock)
+    window_s = 0.05
 
     def disconnect():
         source.publish(BackendDisconnectedError("link lost"))
         assert recorder.wait_for_disconnect(timeout_s=1)
+        clock.advance(window_s)
 
     sender.on_send = disconnect
     try:
-        result = runtime.interact(data_b64="eA==", duration_s=0.05)
+        result = runtime.interact(data_b64="eA==", duration_s=window_s)
         assert result.outcome == "disconnected"
     finally:
         runtime.close()
