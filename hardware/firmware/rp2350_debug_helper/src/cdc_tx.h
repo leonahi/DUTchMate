@@ -11,7 +11,8 @@ struct device;
 int dutchmate_cdc_tx_initialize(const struct device *cdc_device);
 enum dmh_cdc_tx_result dutchmate_cdc_tx_start(
 	const uint8_t *frame,
-	size_t length
+	size_t length,
+	uint64_t no_progress_timeout_us
 );
 enum dmh_cdc_tx_result dutchmate_cdc_tx_poll(void);
 void dutchmate_cdc_tx_cancel(void);

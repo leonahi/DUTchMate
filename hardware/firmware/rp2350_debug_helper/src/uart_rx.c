@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <hardware/timer.h>
+#include <hardware/structs/uart.h>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/uart.h>
@@ -22,6 +23,13 @@ static struct dmh_uart_rx_ring rx_ring;
 static struct k_spinlock rx_ring_lock;
 static bool epoch_active;
 static bool driver_faulted;
+
+static void disable_uart(void)
+{
+	uart_irq_rx_disable(dut_uart);
+	uart_irq_err_disable(dut_uart);
+	hw_clear_bits(&uart0_hw->cr, UART_UARTCR_UARTEN_BITS | UART_UARTCR_RXE_BITS);
+}
 
 static void mark_driver_fault(void)
 {
@@ -89,69 +97,121 @@ static void dut_uart_callback(const struct device *device, void *user_data)
 	dutchmate_uart_tx_handle_interrupt();
 }
 
-int dutchmate_uart_rx_initialize(void)
+static int apply_baudrate(uint32_t baudrate)
 {
-	static const struct uart_config config = {
-		.baudrate = 460800,
+	const struct uart_config config = {
+		.baudrate = baudrate,
 		.parity = UART_CFG_PARITY_NONE,
 		.stop_bits = UART_CFG_STOP_BITS_1,
 		.data_bits = UART_CFG_DATA_BITS_8,
 		.flow_ctrl = UART_CFG_FLOW_CTRL_NONE,
 	};
+	struct uart_config actual;
+	int result = uart_configure(dut_uart, &config);
+
+	if (result != 0) {
+		return result;
+	}
+	result = uart_config_get(dut_uart, &actual);
+	if (result != 0 || actual.baudrate != baudrate || actual.parity != config.parity ||
+	    actual.stop_bits != config.stop_bits || actual.data_bits != config.data_bits ||
+	    actual.flow_ctrl != config.flow_ctrl) {
+		return -EIO;
+	}
+	/* RX IRQs and the translator are off. Bound stale FIFO removal. */
+	for (size_t count = 0; count <= DUTCHMATE_UART_ISR_BUFFER_BYTES; count++) {
+		if ((uart0_hw->fr & UART_UARTFR_RXFE_BITS) != 0U) {
+			if (uart_err_check(dut_uart) < 0) {
+				return -EIO;
+			}
+			dutchmate_uart_tx_set_baudrate(baudrate);
+			return 0;
+		}
+		(void)uart0_hw->dr;
+	}
+	return -EBUSY;
+}
+
+int dutchmate_uart_rx_initialize(void)
+{
 	int result;
 
 	if (!device_is_ready(dut_uart)) {
 		return -ENODEV;
-	}
-	result = uart_configure(dut_uart, &config);
-	if (result != 0) {
-		return result;
 	}
 	result = uart_irq_callback_user_data_set(dut_uart, dut_uart_callback, NULL);
 	if (result != 0) {
 		return result;
 	}
 
-	uart_irq_rx_disable(dut_uart);
-	uart_irq_err_disable(dut_uart);
+	disable_uart();
 	dmh_uart_rx_ring_init(&rx_ring);
 	epoch_active = false;
 	driver_faulted = false;
 	return 0;
 }
 
-int dutchmate_uart_rx_start(void)
+static int start_uart(uint32_t baudrate, uint64_t *cutover_us)
 {
-	int result;
+	int result = apply_baudrate(baudrate);
 
-	K_SPINLOCK(&rx_ring_lock) {
-		dmh_uart_rx_ring_discard_retained(&rx_ring);
-		driver_faulted = false;
-		epoch_active = true;
+	if (result != 0) {
+		return result;
 	}
+	dmh_uart_rx_ring_init(&rx_ring);
 	result = dutchmate_platform_uart_interface_set(true);
 	if (result != 0) {
-		K_SPINLOCK(&rx_ring_lock) {
-			epoch_active = false;
-		}
 		return result;
 	}
 
+	K_SPINLOCK(&rx_ring_lock) {
+		*cutover_us = time_us_64();
+		driver_faulted = false;
+		epoch_active = true;
+	}
+	hw_set_bits(&uart0_hw->cr, UART_UARTCR_RXE_BITS);
 	uart_irq_err_enable(dut_uart);
 	uart_irq_rx_enable(dut_uart);
 	return 0;
 }
 
-void dutchmate_uart_rx_stop(void)
+int dutchmate_uart_rx_start(void)
 {
+	uint64_t cutover_us;
+
+	return start_uart(DMH_UART_LEGACY_BAUDRATE, &cutover_us);
+}
+
+static int stop_uart(void)
+{
+	int result = dutchmate_platform_uart_interface_set(false);
+
 	dutchmate_uart_tx_cancel();
-	uart_irq_rx_disable(dut_uart);
-	uart_irq_err_disable(dut_uart);
-	(void)dutchmate_platform_uart_interface_set(false);
+	disable_uart();
 	K_SPINLOCK(&rx_ring_lock) {
 		epoch_active = false;
 		dmh_uart_rx_ring_discard_retained(&rx_ring);
 	}
+	return result;
+}
+
+void dutchmate_uart_rx_stop(void)
+{
+	(void)stop_uart();
+}
+
+int dutchmate_uart_rx_configure(uint32_t baudrate, uint64_t *cutover_us)
+{
+	int result = stop_uart();
+
+	if (result != 0) {
+		return result;
+	}
+	/* Configuration is the first command. Any character already shifting
+	 * at the legacy rate has finished before its divisor is changed.
+	 */
+	k_busy_wait(25);
+	return start_uart(baudrate, cutover_us);
 }
 
 bool dutchmate_uart_rx_faulted(void)

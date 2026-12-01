@@ -18,6 +18,7 @@ enum field_id {
 	FIELD_STATE,
 	FIELD_DATA_B64,
 	FIELD_ENABLED,
+	FIELD_BAUDRATE,
 	FIELD_COUNT,
 };
 
@@ -43,6 +44,7 @@ struct raw_fields {
 	char state[7];
 	char data_b64[DMH_BASE64_MAX_BYTES + 1U];
 	uint32_t pulse_ms;
+	uint32_t baudrate;
 	bool enabled;
 };
 
@@ -203,6 +205,7 @@ static int field_id_from_name(const char *name)
 		[FIELD_STATE] = "state",
 		[FIELD_DATA_B64] = "data_b64",
 		[FIELD_ENABLED] = "enabled",
+		[FIELD_BAUDRATE] = "baudrate",
 	};
 	size_t index;
 
@@ -244,6 +247,7 @@ static enum string_parse_result parse_field_string(
 			parser, fields->data_b64, sizeof(fields->data_b64)
 		);
 	case FIELD_PULSE_MS:
+	case FIELD_BAUDRATE:
 	case FIELD_ENABLED:
 	case FIELD_COUNT:
 		return STRING_PARSE_SYNTAX;
@@ -251,7 +255,7 @@ static enum string_parse_result parse_field_string(
 	return STRING_PARSE_SYNTAX;
 }
 
-static bool parse_pulse_ms(struct parser *parser, uint32_t *value)
+static bool parse_uint32(struct parser *parser, uint32_t *value)
 {
 	uint32_t parsed = 0U;
 	size_t start = parser->index;
@@ -348,8 +352,10 @@ static int parse_object(
 				*failure = DMH_COMMAND_DECODE_INVALID_ARGUMENT;
 				return -EINVAL;
 			}
-		} else if (field == FIELD_PULSE_MS) {
-			if (!parse_pulse_ms(&parser, &fields->pulse_ms)) {
+		} else if (field == FIELD_PULSE_MS || field == FIELD_BAUDRATE) {
+			uint32_t *value = field == FIELD_PULSE_MS ? &fields->pulse_ms : &fields->baudrate;
+
+			if (!parse_uint32(&parser, value)) {
 				*failure = DMH_COMMAND_DECODE_INVALID_ARGUMENT;
 				return -EINVAL;
 			}
@@ -628,6 +634,11 @@ int dmh_command_decode(
 		valid = exact_fields(fields.present, (1U << FIELD_CMD) | (1U << FIELD_ENABLED));
 		command->kind = DMH_COMMAND_CONFIGURE_POWER_SENSE;
 		command->value.sense_enabled = fields.enabled;
+	} else if (strcmp(fields.cmd, "configure_uart") == 0) {
+		valid = exact_fields(fields.present, (1U << FIELD_CMD) | (1U << FIELD_BAUDRATE)) &&
+			dmh_uart_baudrate_supported(fields.baudrate);
+		command->kind = DMH_COMMAND_CONFIGURE_UART;
+		command->value.baudrate = fields.baudrate;
 	} else {
 		*failure = DMH_COMMAND_DECODE_INVALID_COMMAND;
 		return -EINVAL;

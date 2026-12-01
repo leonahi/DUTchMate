@@ -12,6 +12,7 @@
 #endif
 #include "telemetry.h"
 #include "uart_event.h"
+#include "uart_limits.h"
 #include "uart_rx.h"
 
 #include <errno.h>
@@ -32,6 +33,12 @@
 #define CDC_TX_POLL_INTERVAL K_MSEC(1)
 #define DTR_POLL_INTERVAL K_MSEC(10)
 #define OUTPUT_DRAIN_BATCH_BUDGET 32U
+#define BATCHED_OUTPUT_MIN_BAUDRATE 230400U
+#define BATCHED_UART_CHUNK_BYTES 128U
+#define BATCHED_FRAME_BYTES 256U
+#define HIGH_RATE_BAUDRATE 921600U
+#define CDC_TX_NO_PROGRESS_TIMEOUT_US 250000ULL
+#define CDC_TX_HIGH_RATE_NO_PROGRESS_TIMEOUT_US 750000ULL
 
 BUILD_ASSERT(sizeof(CONFIG_DUTCHMATE_FIRMWARE_VERSION) > 1U);
 BUILD_ASSERT(sizeof(CONFIG_DUTCHMATE_FIRMWARE_VERSION) <= 65U);
@@ -45,6 +52,9 @@ BUILD_ASSERT(DMH_HELLO_FRAME_CAPACITY <= DMH_CDC_TX_MAX_FRAME_BYTES);
 BUILD_ASSERT(DMH_COMMAND_RESPONSE_FRAME_CAPACITY <= DMH_CDC_TX_MAX_FRAME_BYTES);
 BUILD_ASSERT(DMH_TELEMETRY_FRAME_CAPACITY <= DMH_CDC_TX_MAX_FRAME_BYTES);
 BUILD_ASSERT(DMH_UART_EVENT_FRAME_CAPACITY <= DMH_CDC_TX_MAX_FRAME_BYTES);
+BUILD_ASSERT(DMH_TELEMETRY_FRAME_CAPACITY <= BATCHED_FRAME_BYTES);
+/* A v1 UART frame adds fewer than 80 bytes to its padded base64 payload. */
+BUILD_ASSERT(4U * DIV_ROUND_UP(BATCHED_UART_CHUNK_BYTES, 3U) + 80U <= BATCHED_FRAME_BYTES);
 
 static const struct device *const cdc = DEVICE_DT_GET(DUTCHMATE_CDC_NODE);
 static uint8_t uart_staging[DMH_UART_EVENT_MAX_DATA_BYTES];
@@ -53,6 +63,9 @@ static struct dmh_vio_sense vio_sense;
 static struct dmh_vio_observation pending_vio;
 static uint64_t vio_observation_sequence;
 static bool vio_pending;
+static uint32_t active_uart_baudrate = DMH_UART_LEGACY_BAUDRATE;
+
+static int configure_uart(struct dmh_telemetry_schedule *schedule, uint32_t baudrate);
 
 static void stage_vio(void)
 {
@@ -90,28 +103,32 @@ static int publish_host_ready(void)
 	return dcd_result != 0 ? dcd_result : dsr_result;
 }
 
-static int write_complete_frame(const char *frame, size_t frame_length)
+static int require_dtr(void)
+{
+	uint32_t dtr = 0;
+	int result = uart_line_ctrl_get(cdc, UART_LINE_CTRL_DTR, &dtr);
+
+	return result != 0 ? result : dtr != 0 ? 0 : -ENOTCONN;
+}
+
+static int write_cdc(const char *data, size_t length, uint64_t no_progress_timeout_us)
 {
 	enum dmh_cdc_tx_result tx_result;
+	int result = require_dtr();
 
-	tx_result = dutchmate_cdc_tx_start(
-		(const uint8_t *)frame,
-		frame_length
-	);
+	if (result != 0) {
+		return result;
+	}
+
+	tx_result = dutchmate_cdc_tx_start((const uint8_t *)data, length, no_progress_timeout_us);
 	if (tx_result != DMH_CDC_TX_PENDING) {
 		return tx_result == DMH_CDC_TX_INVALID_ARGUMENT ? -EINVAL : -EIO;
 	}
 	for (;;) {
-		uint32_t dtr = 0U;
-		int result = uart_line_ctrl_get(cdc, UART_LINE_CTRL_DTR, &dtr);
-
+		result = require_dtr();
 		if (result != 0) {
 			dutchmate_cdc_tx_cancel();
 			return result;
-		}
-		if (dtr == 0U) {
-			dutchmate_cdc_tx_cancel();
-			return -ENOTCONN;
 		}
 		tx_result = dutchmate_cdc_tx_poll();
 		if (tx_result == DMH_CDC_TX_COMPLETED) {
@@ -142,7 +159,10 @@ static void stage_status_if_due(struct dmh_telemetry_schedule *schedule)
 	dmh_telemetry_schedule_stage_status(schedule, &observation);
 }
 
-static int drain_one_evidence(struct dmh_telemetry_schedule *schedule)
+static int stage_one_evidence(
+	struct dmh_telemetry_schedule *schedule,
+	char *output, size_t capacity, size_t uart_capacity, size_t *length
+)
 {
 	const struct dmh_buffer_status_observation *status;
 	bool send_vio;
@@ -168,13 +188,13 @@ static int drain_one_evidence(struct dmh_telemetry_schedule *schedule)
 		result = dutchmate_uart_rx_take_before(
 			send_vio || status != NULL,
 			send_vio ? vio_observation_sequence : status != NULL ? status->observation_sequence : 0U,
-			uart_staging, sizeof(uart_staging), &kind, &chunk, &overflow
+			uart_staging, uart_capacity, &kind, &chunk, &overflow
 		);
 		irq_unlock(key);
 		break;
 	}
 	if (result != 0) {
-		return result;
+		return result < 0 ? result : -EIO;
 	}
 	if (kind == DMH_UART_RX_OBSERVATION_CHUNK) {
 		result = dmh_uart_event_encode(
@@ -182,8 +202,8 @@ static int drain_one_evidence(struct dmh_telemetry_schedule *schedule)
 			chunk.timestamp_us,
 			uart_staging,
 			chunk.length,
-			evidence_frame,
-			sizeof(evidence_frame),
+			output,
+			capacity,
 			&frame_length
 		);
 	} else if (kind == DMH_UART_RX_OBSERVATION_OVERFLOW) {
@@ -191,30 +211,27 @@ static int drain_one_evidence(struct dmh_telemetry_schedule *schedule)
 			0U,
 			overflow.first_drop_timestamp_us,
 			overflow.dropped_bytes,
-			evidence_frame,
-			sizeof(evidence_frame),
+			output,
+			capacity,
 			&frame_length
 		);
 	} else if (send_vio) {
-		result = dmh_dut_vio_encode(&pending_vio, evidence_frame, sizeof(evidence_frame), &frame_length);
+		result = dmh_dut_vio_encode(&pending_vio, output, capacity, &frame_length);
 	} else if (status != NULL) {
 		result = dmh_buffer_status_encode(
 			status->timestamp_us,
 			&status->snapshot,
-			evidence_frame,
-			sizeof(evidence_frame),
+			output,
+			capacity,
 			&frame_length
 		);
 	} else {
 		return 0;
 	}
 	if (result != 0) {
-		return result;
+		return result < 0 ? result : -EIO;
 	}
-	result = write_complete_frame(evidence_frame, frame_length);
-	if (result != 0) {
-		return result;
-	}
+	*length = frame_length;
 	if (kind == DMH_UART_RX_OBSERVATION_NONE) {
 		if (send_vio) vio_pending = false;
 		else dmh_telemetry_schedule_status_sent(schedule);
@@ -222,15 +239,52 @@ static int drain_one_evidence(struct dmh_telemetry_schedule *schedule)
 	return 1;
 }
 
+static int drain_evidence(struct dmh_telemetry_schedule *schedule)
+{
+	const bool batch = active_uart_baudrate >= BATCHED_OUTPUT_MIN_BAUDRATE;
+	const size_t frame_capacity = batch ? BATCHED_FRAME_BYTES : sizeof(evidence_frame);
+	const size_t uart_capacity = batch ? BATCHED_UART_CHUNK_BYTES : sizeof(uart_staging);
+	size_t used = 0;
+
+	/* Return to command arbitration after one bounded transfer. Reserve a
+	 * full frame before consuming an observation, so nothing is staged
+	 * across an acknowledgement that changes UART or VIO acquisition.
+	 */
+	while (sizeof(evidence_frame) - used >= frame_capacity) {
+		size_t length;
+		int result = stage_one_evidence(schedule, evidence_frame + used,
+					       frame_capacity, uart_capacity, &length);
+		if (result < 0) {
+			return result;
+		}
+		if (result == 0) {
+			break;
+		}
+		used += length;
+	}
+	if (used == 0) {
+		return 0;
+	}
+	const uint64_t timeout_us = active_uart_baudrate == HIGH_RATE_BAUDRATE ?
+		CDC_TX_HIGH_RATE_NO_PROGRESS_TIMEOUT_US : CDC_TX_NO_PROGRESS_TIMEOUT_US;
+	int result = write_cdc(evidence_frame, used, timeout_us);
+	return result == 0 ? 1 : result;
+}
+
 static int drain_one_output(struct dmh_telemetry_schedule *schedule)
 {
 	const char *response;
 	size_t response_length;
+	uint32_t baudrate;
+
+	if (dutchmate_command_runtime_take_uart_configuration(&baudrate)) {
+		return configure_uart(schedule, baudrate);
+	}
 
 	if (dutchmate_command_runtime_take_response(
 		&response, &response_length
 	)) {
-		int result = write_complete_frame(response, response_length);
+		int result = write_cdc(response, response_length, CDC_TX_NO_PROGRESS_TIMEOUT_US);
 
 		if (result != 0) {
 			return result;
@@ -240,7 +294,49 @@ static int drain_one_output(struct dmh_telemetry_schedule *schedule)
 		stage_vio();
 		return 1;
 	}
-	return drain_one_evidence(schedule);
+	return drain_evidence(schedule);
+}
+
+static int configure_uart(struct dmh_telemetry_schedule *schedule, uint32_t baudrate)
+{
+	static const char fault[] = "DUT UART configuration failed";
+	uint64_t cutover_us;
+	size_t response_length;
+	int result = require_dtr();
+
+	if (result != 0) {
+		return result;
+	}
+	int applied = dutchmate_uart_rx_configure(baudrate, &cutover_us);
+
+	dmh_telemetry_schedule_stop(schedule);
+	if (applied != 0) {
+		(void)dutchmate_platform_io_force_safe();
+		result = dmh_error_response_encode(
+			DMH_COMMAND_ERROR_HARDWARE_FAULT, fault, sizeof(fault) - 1U,
+			evidence_frame, sizeof(evidence_frame), &response_length
+		);
+	} else {
+		active_uart_baudrate = baudrate;
+		result = dmh_uart_config_response_encode(
+			cutover_us, baudrate, evidence_frame, sizeof(evidence_frame), &response_length
+		);
+	}
+	if (result == 0) {
+		result = write_cdc(evidence_frame, response_length, CDC_TX_NO_PROGRESS_TIMEOUT_US);
+	}
+	if (result != 0) {
+		return result;
+	}
+	if (applied != 0) {
+		/* Keep commands blocked and the interface safe until DTR falls. */
+		return 1;
+	}
+	dmh_telemetry_schedule_start(schedule, cutover_us);
+	schedule->next_status_due_us = cutover_us;
+	stage_status_if_due(schedule);
+	dutchmate_command_runtime_uart_configured();
+	return 1;
 }
 
 static int drain_one_output_adapter(void *context)
@@ -256,8 +352,8 @@ static int end_active_epoch(struct dmh_telemetry_schedule *schedule)
 	dmh_vio_sense_end_epoch(&vio_sense);
 	vio_pending = false;
 	dutchmate_cdc_tx_cancel();
-	result = dutchmate_command_runtime_end_epoch();
 	dutchmate_uart_rx_stop();
+	result = dutchmate_command_runtime_end_epoch();
 	if (dutchmate_platform_io_force_safe() != 0 && result == 0) {
 		result = -EIO;
 	}
@@ -313,6 +409,7 @@ int dutchmate_usb_connection_run(void)
 			time_us_64()
 		);
 		if (transition == DMH_EPOCH_STARTED) {
+			active_uart_baudrate = DMH_UART_LEGACY_BAUDRATE;
 #if defined(CONFIG_DUTCHMATE_STACK_PROBE) || defined(CONFIG_DUTCHMATE_SENSE_PAD_REPORT)
 			char firmware[65];
 
@@ -343,7 +440,7 @@ int dutchmate_usb_connection_run(void)
 				(void)dutchmate_platform_io_force_safe();
 				return result;
 			}
-			result = write_complete_frame(hello_frame, hello_length);
+			result = write_cdc(hello_frame, hello_length, CDC_TX_NO_PROGRESS_TIMEOUT_US);
 			if (result == -ENOTCONN) {
 				(void)dmh_connection_epoch_update(
 					&epoch,

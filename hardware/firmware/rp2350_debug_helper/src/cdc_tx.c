@@ -10,8 +10,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 
-#define DUTCHMATE_CDC_TX_NO_PROGRESS_TIMEOUT_US 250000ULL
-
 static const struct device *cdc;
 static struct dmh_cdc_tx tx;
 static struct k_spinlock tx_lock;
@@ -86,7 +84,8 @@ int dutchmate_cdc_tx_initialize(const struct device *cdc_device)
 
 enum dmh_cdc_tx_result dutchmate_cdc_tx_start(
 	const uint8_t *frame,
-	size_t length
+	size_t length,
+	uint64_t no_progress_timeout_us
 )
 {
 	enum dmh_cdc_tx_result result;
@@ -101,7 +100,7 @@ enum dmh_cdc_tx_result dutchmate_cdc_tx_start(
 		frame,
 		length,
 		time_us_64(),
-		DUTCHMATE_CDC_TX_NO_PROGRESS_TIMEOUT_US
+		no_progress_timeout_us
 	);
 	k_spin_unlock(&tx_lock, key);
 	if (result == DMH_CDC_TX_PENDING) {

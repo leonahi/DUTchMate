@@ -33,6 +33,8 @@ typedef void (*uart_irq_callback_user_data_t)(const struct device *, void *);
 
 bool device_is_ready(const struct device *device);
 int uart_configure(const struct device *device, const struct uart_config *config);
+int uart_config_get(const struct device *device, struct uart_config *config);
+void k_busy_wait(uint32_t usec);
 int uart_irq_callback_user_data_set(
 	const struct device *device,
 	uart_irq_callback_user_data_t callback,

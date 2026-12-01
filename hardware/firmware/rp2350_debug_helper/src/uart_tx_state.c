@@ -75,6 +75,9 @@ void dmh_uart_tx_on_interrupt(struct dmh_uart_tx *tx)
 			finish(tx, DMH_UART_TX_HARDWARE_FAULT);
 		} else if (completed > 0) {
 			finish(tx, DMH_UART_TX_COMPLETED);
+		} else {
+			/* The threshold stays asserted while the last bytes shift out. */
+			tx->port.stop(tx->port.context);
 		}
 	}
 }
@@ -105,9 +108,16 @@ enum dmh_uart_tx_result dmh_uart_tx_poll(
 	enum dmh_uart_tx_result result;
 
 	*bytes_accepted = 0U;
-	if (tx->state == DMH_UART_TX_PENDING &&
-	    now_us - tx->started_us >= tx->timeout_us) {
-		finish(tx, DMH_UART_TX_TIMEOUT);
+	if (tx->state == DMH_UART_TX_PENDING) {
+		if (now_us - tx->started_us >= tx->timeout_us) {
+			finish(tx, DMH_UART_TX_TIMEOUT);
+		} else if (tx->queued == tx->length) {
+			int completed = tx->port.is_complete(tx->port.context);
+
+			if (completed != 0) {
+				finish(tx, completed > 0 ? DMH_UART_TX_COMPLETED : DMH_UART_TX_HARDWARE_FAULT);
+			}
+		}
 	}
 	result = tx->state;
 	if (result == DMH_UART_TX_COMPLETED) {

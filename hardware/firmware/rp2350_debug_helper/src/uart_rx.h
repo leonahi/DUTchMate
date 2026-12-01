@@ -7,6 +7,7 @@
 
 int dutchmate_uart_rx_initialize(void);
 int dutchmate_uart_rx_start(void);
+int dutchmate_uart_rx_configure(uint32_t baudrate, uint64_t *cutover_us);
 void dutchmate_uart_rx_stop(void);
 bool dutchmate_uart_rx_faulted(void);
 int dutchmate_uart_rx_take_before(

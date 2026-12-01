@@ -15,6 +15,7 @@ enum dmh_command_kind {
 	DMH_COMMAND_SET_CONTROL_STATE,
 	DMH_COMMAND_UART_SEND,
 	DMH_COMMAND_CONFIGURE_POWER_SENSE,
+	DMH_COMMAND_CONFIGURE_UART,
 };
 
 enum dmh_command_decode_failure {
@@ -43,6 +44,7 @@ struct dmh_command {
 		enum dmh_control_state control_state;
 		struct dmh_uart_send_command uart_send;
 		bool sense_enabled;
+		uint32_t baudrate;
 	} value;
 };
 

@@ -122,13 +122,15 @@ static void test_partial_writes_complete_once(void)
 	}
 	dmh_uart_tx_on_interrupt(&tx);
 	expect_result(dmh_uart_tx_poll(&tx, 1099U, &bytes_accepted), DMH_UART_TX_PENDING);
+	if (uart.stop_calls != 1U) {
+		exit(EXIT_FAILURE);
+	}
 	uart.complete_result = 1;
-	dmh_uart_tx_on_interrupt(&tx);
 	expect_result(
 		dmh_uart_tx_poll(&tx, 1099U, &bytes_accepted),
 		DMH_UART_TX_COMPLETED
 	);
-	if (bytes_accepted != 3U || uart.length != 3U || uart.stop_calls != 1U ||
+	if (bytes_accepted != 3U || uart.length != 3U || uart.stop_calls != 2U ||
 	    uart.write_calls != 2U || uart.bytes[0] != 0x10U ||
 	    uart.bytes[1] != 0x20U || uart.bytes[2] != 0x30U) {
 		exit(EXIT_FAILURE);

@@ -46,6 +46,7 @@ def decoder_harness(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "configure",
         "actions",
         "uart",
+        "baudrate",
         "invalid-command",
         "invalid-control",
         "invalid-uart",

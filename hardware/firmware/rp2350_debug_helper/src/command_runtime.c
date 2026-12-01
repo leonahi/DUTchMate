@@ -54,6 +54,8 @@ K_SEM_DEFINE(command_start, 0, 1);
 K_SEM_DEFINE(command_stopped, 0, 1);
 K_SEM_DEFINE(response_ready, 0, 1);
 K_SEM_DEFINE(response_consumed, 0, 1);
+K_SEM_DEFINE(uart_configuration_ready, 0, 1);
+K_SEM_DEFINE(uart_configuration_done, 0, 1);
 
 static const struct device *cdc;
 static struct dmh_command_ingress ingress;
@@ -65,6 +67,10 @@ static atomic_t epoch_number;
 static atomic_t runtime_fault;
 static atomic_t response_outstanding;
 static atomic_t epoch_end_result;
+static uint32_t uart_configuration_baudrate;
+/* Command-thread state. The semaphores hand the value to the USB owner. */
+static bool first_request;
+static bool uart_configuration_pending;
 
 static enum dmh_uart_tx_result command_uart_start(
 	void *context,
@@ -217,6 +223,12 @@ static void service_executor(atomic_val_t epoch)
 {
 	enum dmh_command_executor_result result;
 
+	if (uart_configuration_pending) {
+		if (k_sem_take(&uart_configuration_done, K_NO_WAIT) != 0) {
+			return;
+		}
+		uart_configuration_pending = false;
+	}
 	if (atomic_get(&response_outstanding) != 0) {
 		if (k_sem_take(&response_consumed, K_NO_WAIT) == 0) {
 			dmh_command_executor_response_sent(&executor);
@@ -249,7 +261,20 @@ static void service_executor(atomic_val_t epoch)
 		if (queued.epoch != epoch) {
 			return;
 		}
-		result = submit_request(&queued.request);
+		if (queued.request.kind == DMH_COMMAND_REQUEST_COMMAND &&
+		    queued.request.command.kind == DMH_COMMAND_CONFIGURE_UART) {
+			if (first_request) {
+				first_request = false;
+				uart_configuration_baudrate = queued.request.command.value.baudrate;
+				uart_configuration_pending = true;
+				k_sem_give(&uart_configuration_ready);
+				return;
+			}
+			result = dmh_command_executor_reject(&executor, DMH_COMMAND_DECODE_INVALID_ARGUMENT);
+		} else {
+			first_request = false;
+			result = submit_request(&queued.request);
+		}
 		if (result == DMH_COMMAND_EXECUTOR_RESPONSE_READY) {
 			publish_response();
 		} else if (result != DMH_COMMAND_EXECUTOR_PENDING) {
@@ -279,6 +304,8 @@ static void command_thread(void *first, void *second, void *third)
 
 		k_sem_take(&command_start, K_FOREVER);
 		epoch = atomic_get(&epoch_number);
+		first_request = true;
+		uart_configuration_pending = false;
 		run_command_epoch(epoch);
 		result = dmh_command_executor_cancel_epoch(&executor);
 		atomic_set(&response_outstanding, 0);
@@ -396,6 +423,8 @@ int dutchmate_command_runtime_start_epoch(void)
 	k_sem_reset(&command_stopped);
 	k_sem_reset(&response_ready);
 	k_sem_reset(&response_consumed);
+	k_sem_reset(&uart_configuration_ready);
+	k_sem_reset(&uart_configuration_done);
 	uart_irq_rx_enable(cdc);
 	k_sem_give(&rx_start);
 	k_sem_give(&command_start);
@@ -461,6 +490,20 @@ void dutchmate_command_runtime_response_sent(void)
 		response_sense_pending = false;
 		k_sem_give(&response_consumed);
 	}
+}
+
+bool dutchmate_command_runtime_take_uart_configuration(uint32_t *baudrate)
+{
+	if (k_sem_take(&uart_configuration_ready, K_NO_WAIT) != 0) {
+		return false;
+	}
+	*baudrate = uart_configuration_baudrate;
+	return true;
+}
+
+void dutchmate_command_runtime_uart_configured(void)
+{
+	k_sem_give(&uart_configuration_done);
 }
 
 bool dutchmate_command_runtime_take_sense_configuration(bool *enabled)

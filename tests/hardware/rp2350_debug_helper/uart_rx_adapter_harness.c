@@ -6,10 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <hardware/structs/uart.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
 
 const struct device fake_uart_device = {0};
+uart_hw_t fake_uart_registers = {.fr = UART_UARTFR_RXFE_BITS};
 
 static uart_irq_callback_user_data_t registered_callback;
 static void *registered_user_data;
@@ -22,6 +24,7 @@ static int interface_active;
 static size_t rx_disable_calls;
 static size_t error_disable_calls;
 static size_t tx_fault_calls;
+static struct uart_config requested_config;
 
 bool device_is_ready(const struct device *device)
 {
@@ -30,7 +33,26 @@ bool device_is_ready(const struct device *device)
 
 int uart_configure(const struct device *device, const struct uart_config *config)
 {
-	return device == &fake_uart_device && config->baudrate == 460800U ? 0 : -EINVAL;
+	if (device != &fake_uart_device || interface_active != 0) {
+		return -EINVAL;
+	}
+	requested_config = *config;
+	fake_uart_registers.cr |= UART_UARTCR_UARTEN_BITS;
+	rx_offset = rx_length;
+	return 0;
+}
+
+int uart_config_get(const struct device *device, struct uart_config *config)
+{
+	*config = requested_config;
+	return device_is_ready(device) ? 0 : -EINVAL;
+}
+
+void k_busy_wait(uint32_t usec)
+{
+	if (usec < 22 || (fake_uart_registers.cr & UART_UARTCR_RXE_BITS) != 0U) {
+		exit(EXIT_FAILURE);
+	}
 }
 
 int uart_irq_callback_user_data_set(
@@ -131,6 +153,13 @@ void dutchmate_uart_tx_cancel(void)
 {
 }
 
+void dutchmate_uart_tx_set_baudrate(uint32_t baudrate)
+{
+	if (baudrate != requested_config.baudrate) {
+		exit(EXIT_FAILURE);
+	}
+}
+
 static void initialize_and_start(void)
 {
 	if (dutchmate_uart_rx_initialize() != 0 ||
@@ -190,6 +219,33 @@ static void test_driver_error_is_fatal(void)
 	}
 }
 
+static void test_cutover_and_legacy_restart(void)
+{
+	static const uint8_t bytes[] = {'s', 't', 'a', 'l', 'e'};
+	struct dmh_uart_rx_snapshot snapshot;
+	uint64_t cutover_us;
+	uint64_t sequence;
+
+	initialize_and_start();
+	rx_bytes = bytes;
+	rx_length = sizeof(bytes);
+	registered_callback(&fake_uart_device, registered_user_data);
+	dutchmate_uart_rx_snapshot_observation(&snapshot, &sequence);
+	if (snapshot.used_bytes != sizeof(bytes) ||
+	    dutchmate_uart_rx_configure(300, &cutover_us) != 0 ||
+	    requested_config.baudrate != 300 || cutover_us != time_us_64()) {
+		exit(EXIT_FAILURE);
+	}
+	dutchmate_uart_rx_snapshot_observation(&snapshot, &sequence);
+	if (snapshot.used_bytes != 0 || snapshot.high_water_bytes != 0 || sequence != 1) {
+		exit(EXIT_FAILURE);
+	}
+	dutchmate_uart_rx_stop();
+	if (dutchmate_uart_rx_start() != 0 || requested_config.baudrate != 460800) {
+		exit(EXIT_FAILURE);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 2) {
@@ -201,6 +257,10 @@ int main(int argc, char **argv)
 	}
 	if (strcmp(argv[1], "driver-error-is-fatal") == 0) {
 		test_driver_error_is_fatal();
+		return EXIT_SUCCESS;
+	}
+	if (strcmp(argv[1], "cutover-restores-legacy") == 0) {
+		test_cutover_and_legacy_restart();
 		return EXIT_SUCCESS;
 	}
 	return EXIT_FAILURE;
