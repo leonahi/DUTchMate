@@ -13,6 +13,9 @@ from dutchmate_core.diagnostics import project_diagnostic_detail
 from dutchmate_core.evidence.tail import validate_evidence_query
 from dutchmate_core.operations.monitor import MonitorCondition, validate_monitor_request
 from dutchmate_core.validation import (
+    MAX_ENHANCED_UART_COMMAND_TIMEOUT_S,
+    UART_ACTION_ADMISSION_TIMEOUT_S,
+    UART_ACTION_RESULT_GRACE_S,
     prepare_uart_tx_payload,
     validate_boot_mode,
     validate_reset_pulse,
@@ -152,7 +155,7 @@ class DeviceCoreClient:
             "POST",
             "/dut/interact",
             json=body,
-            timeout_s=bound + WORKFLOW_TIMEOUT_GRACE_S,
+            timeout_s=bound + UART_ACTION_ADMISSION_TIMEOUT_S + UART_ACTION_RESULT_GRACE_S,
         )
 
     async def send_uart(
@@ -163,7 +166,13 @@ class DeviceCoreClient:
         line_ending: str | None = None,
     ) -> dict[str, object]:
         body = _uart_body(data_b64=data_b64, text=text, line_ending=line_ending)
-        return await self._request("POST", "/dut/uart/send", json=body)
+        return await self._request(
+            "POST", "/dut/uart/send", json=body,
+            timeout_s=(
+                UART_ACTION_ADMISSION_TIMEOUT_S + MAX_ENHANCED_UART_COMMAND_TIMEOUT_S
+                + UART_ACTION_RESULT_GRACE_S
+            ),
+        )
 
     async def reset_dut(self, *, pulse_ms: int = 100) -> dict[str, object]:
         validated_pulse = validate_reset_pulse(pulse_ms)

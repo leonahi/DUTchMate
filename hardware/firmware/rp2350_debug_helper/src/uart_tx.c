@@ -3,23 +3,28 @@
 #include <errno.h>
 
 #include <hardware/timer.h>
+#include <hardware/structs/uart.h>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
 
 #define DUTCHMATE_DUT_UART_NODE DT_NODELABEL(uart0)
-#define DUTCHMATE_UART_TX_TIMEOUT_US 100000U
 
 static const struct device *const dut_uart = DEVICE_DT_GET(DUTCHMATE_DUT_UART_NODE);
 static struct dmh_uart_tx tx_state;
 static struct k_spinlock tx_lock;
-static struct k_work tx_kick_work;
+static uint32_t tx_baudrate = DMH_UART_LEGACY_BAUDRATE;
 
 static int write_fifo(void *context, const uint8_t *data, size_t length)
 {
 	ARG_UNUSED(context);
-	return uart_fifo_fill(dut_uart, data, (int)length);
+	size_t written = 0;
+
+	while (written < length && (uart0_hw->fr & UART_UARTFR_TXFF_BITS) == 0U) {
+		uart0_hw->dr = data[written++];
+	}
+	return (int)written;
 }
 
 static int transmission_complete(void *context)
@@ -32,12 +37,6 @@ static void stop_transmission(void *context)
 {
 	ARG_UNUSED(context);
 	uart_irq_tx_disable(dut_uart);
-}
-
-static void kick_transmission(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	uart_irq_tx_enable(dut_uart);
 }
 
 int dutchmate_uart_tx_initialize(void)
@@ -53,9 +52,15 @@ int dutchmate_uart_tx_initialize(void)
 		return -ENODEV;
 	}
 	dmh_uart_tx_init(&tx_state, &port);
-	k_work_init(&tx_kick_work, kick_transmission);
 	uart_irq_tx_disable(dut_uart);
 	return 0;
+}
+
+void dutchmate_uart_tx_set_baudrate(uint32_t baudrate)
+{
+	K_SPINLOCK(&tx_lock) {
+		tx_baudrate = baudrate;
+	}
 }
 
 enum dmh_uart_tx_result dutchmate_uart_tx_start(
@@ -67,19 +72,22 @@ enum dmh_uart_tx_result dutchmate_uart_tx_start(
 	uint64_t now_us = time_us_64();
 
 	K_SPINLOCK(&tx_lock) {
-		result = dmh_uart_tx_start(
+		result = tx_state.state == DMH_UART_TX_IDLE && transmission_complete(NULL) <= 0 ?
+			DMH_UART_TX_HARDWARE_FAULT : dmh_uart_tx_start(
 			&tx_state,
 			data,
 			length,
 			now_us,
-			DUTCHMATE_UART_TX_TIMEOUT_US
+			dmh_uart_tx_timeout_us(tx_baudrate, length)
 		);
-	}
-	if (result == DMH_UART_TX_PENDING) {
-		if (k_work_submit(&tx_kick_work) < 0) {
-			dutchmate_uart_tx_driver_fault();
-			dutchmate_uart_tx_cancel();
-			return DMH_UART_TX_HARDWARE_FAULT;
+		if (result == DMH_UART_TX_PENDING) {
+			/* Preload the FIFO before arming its hardware threshold. The
+			 * PL011 driver's software kick may spin for the whole send.
+			 */
+			dmh_uart_tx_on_interrupt(&tx_state);
+			if (tx_state.state == DMH_UART_TX_PENDING && tx_state.queued < length) {
+				hw_set_bits(&uart0_hw->imsc, UART_UARTIMSC_TXIM_BITS);
+			}
 		}
 	}
 	return result;

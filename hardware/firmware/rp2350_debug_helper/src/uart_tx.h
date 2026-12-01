@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 int dutchmate_uart_tx_initialize(void);
+void dutchmate_uart_tx_set_baudrate(uint32_t baudrate);
 enum dmh_uart_tx_result dutchmate_uart_tx_start(
 	const uint8_t *data,
 	size_t length

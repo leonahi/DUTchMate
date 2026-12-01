@@ -77,8 +77,10 @@ from dutchmate_core.session_store.models import (
     SessionRetentionStatus,
 )
 from dutchmate_core.validation import (
+    UART_ACTION_ADMISSION_TIMEOUT_S,
     UartTxPayload,
     ValidatedGpioConfiguration,
+    enhanced_uart_wire_time_s,
     prepare_uart_tx_payload,
     validate_boot_mode,
     validate_capture_duration,
@@ -176,6 +178,7 @@ class DeviceCoreStatus:
     profile_name: str | None = None
     profile_digest_sha256: str | None = None
     effective_profile: dict[str, object] | None = None
+    applied_uart: dict[str, object] | None = None
     active_operations: tuple[ActiveMonitorSummary, ...] = ()
     connection_error: dict[str, object] | None = None
     dut_vio: DutVioStatus = DutVioStatus()
@@ -228,6 +231,7 @@ class DeviceCoreRuntime:
         self._interact_owner: str | None = None
         self._uart_send_workflow = (
             UartSendWorkflow(
+                monotonic_clock=self._status_clock,
                 sender=uart_sender,
                 wall_clock=uart_wall_clock,
                 attempt_id_factory=uart_attempt_id_factory,
@@ -274,6 +278,7 @@ class DeviceCoreRuntime:
         self._closing = False
         self._closed = False
         self._close_complete = Event()
+        self._shutdown_requested = Event()
         self._close_error: BaseException | None = None
         if (
             evidence_recorder is not None
@@ -379,6 +384,7 @@ class DeviceCoreRuntime:
                 source = None
             else:
                 self._closing = True
+                self._shutdown_requested.set()
                 first_closer = True
                 source = self._message_source
                 self._message_source = None
@@ -581,6 +587,7 @@ class DeviceCoreRuntime:
                 if self._evidence_recorder is not None
                 else None
             )
+            source_snapshot = health.backend_snapshot if health is not None else None
             return DeviceCoreStatus(
                 dut_vio=project_dut_vio_status(
                     connection_state=connection_state
@@ -635,6 +642,12 @@ class DeviceCoreRuntime:
                 ),
                 effective_profile=(
                     self._profile.projection() if self._profile is not None else None
+                ),
+                applied_uart=(
+                    source_snapshot.serial_provenance.copy()
+                    if self._connected and source_snapshot is not None
+                    and source_snapshot.serial_provenance is not None
+                    else None
                 ),
                 active_operations=tuple(
                     ActiveMonitorSummary(
@@ -983,7 +996,7 @@ class DeviceCoreRuntime:
         cancellation: Event | None = None,
         operation_type: Literal["monitor", "interact"] = "monitor",
         operation_id: str | None = None,
-        start_action: Callable[[str], None] | None = None,
+        start_action: Callable[[str, float], None] | None = None,
         action_parameters: dict[str, object] | None = None,
     ) -> MonitorResult:
         recorder = self._evidence_recorder
@@ -1055,7 +1068,7 @@ class DeviceCoreRuntime:
         terminalized = False
         try:
             if start_action is not None and not cancellation.is_set():
-                start_action(operation_id)
+                start_action(operation_id, deadline)
             matcher = (
                 MonitorMatcher(
                     request.conditions,
@@ -1200,11 +1213,21 @@ class DeviceCoreRuntime:
         return recorder
 
     @contextmanager
-    def _mutation(self, *, owner: str | None = None) -> Iterator[None]:
+    def _mutation(
+        self, *, owner: str | None = None, uart: bool = False, deadline: float | None = None,
+    ) -> Iterator[None]:
         # Never hold the status/operation lock while waiting for a physical action.
         with self._operation_lock:
             self._check_interact_owner(owner)
-        with self._mutation_lock:
+        admission_timeout_s = -1.0
+        if uart and self._profile is not None and self._profile.backend_mode == "enhanced":
+            admission_timeout_s = UART_ACTION_ADMISSION_TIMEOUT_S
+            if deadline is not None:
+                remaining = deadline - self._status_clock()
+                admission_timeout_s = max(0.0, min(admission_timeout_s, remaining))
+        if not self._mutation_lock.acquire(timeout=admission_timeout_s):
+            raise DeviceActionError(error="operation_active", detail="A mutating action is active")
+        try:
             with self._operation_lock:
                 self._check_interact_owner(owner)
                 self._require_action_recorder()
@@ -1214,6 +1237,8 @@ class DeviceCoreRuntime:
             finally:
                 with self._operation_lock:
                     self._active_mutations -= 1
+        finally:
+            self._mutation_lock.release()
 
     def _check_interact_owner(self, owner: str | None) -> None:
         if self._lifecycle_active:
@@ -1251,11 +1276,26 @@ class DeviceCoreRuntime:
         payload: UartTxPayload,
         *,
         operation_id: str | None = None,
+        deadline: float | None = None,
+        cancellation: Event | None = None,
     ) -> UartSendResult:
         recorder = self._require_action_recorder()
         self._require_tx_capability()
         if self._uart_send_workflow is None:
             raise DeviceCoreRuntimeError("UART sender is not configured")
+        profile = self._profile
+        if profile is not None and profile.backend_mode == "enhanced":
+            wire_time = enhanced_uart_wire_time_s(profile.uart.baudrate, len(payload.data))
+            if deadline is not None and deadline - self._status_clock() <= wire_time:
+                raise UartSendError(
+                    error="invalid_argument",
+                    detail="Remaining Interact time cannot accommodate the UART payload",
+                    context={"minimum_wire_time_s": wire_time, "may_have_reached_dut": False},
+                )
+            return self._uart_send_workflow.run(
+                payload, recorder=recorder, operation_id=operation_id,
+                deadline=deadline, minimum_wire_time_s=wire_time, cancellation=cancellation,
+            )
         return self._uart_send_workflow.run(payload, recorder=recorder, operation_id=operation_id)
 
     def send_uart(
@@ -1268,8 +1308,8 @@ class DeviceCoreRuntime:
         """Transmit one exact audited payload without changing RX ownership."""
 
         payload = self._tx_payload(data_b64=data_b64, text=text, line_ending=line_ending)
-        with self._mutation():
-            return self._send_payload(payload)
+        with self._mutation(uart=True):
+            return self._send_payload(payload, cancellation=self._shutdown_requested)
 
     def interact(
         self,
@@ -1290,7 +1330,8 @@ class DeviceCoreRuntime:
             conditions=conditions,
             timeout_s=timeout_s,
         )
-        with self._mutation():
+        cancellation = cancellation or Event()
+        with self._mutation(uart=True):
             self._require_tx_capability()
             owner = f"interact-{uuid4()}"
             with self._operation_lock:
@@ -1298,13 +1339,18 @@ class DeviceCoreRuntime:
         tx: UartSendResult | None = None
         tx_error: dict[str, object] | None = None
 
-        def send(operation_id: str) -> None:
+        def send(operation_id: str, deadline: float) -> None:
             nonlocal tx, tx_error
             try:
-                with self._mutation(owner=owner):
-                    tx = self._send_payload(payload, operation_id=operation_id)
+                with self._mutation(owner=owner, uart=True, deadline=deadline):
+                    tx = self._send_payload(
+                        payload, operation_id=operation_id,
+                        deadline=deadline, cancellation=cancellation,
+                    )
             except UartSendError as exc:
                 tx_error = {"code": exc.error, "detail": exc.detail, "context": exc.context}
+                if cancellation.is_set() and exc.error == "cancelled":
+                    return
                 if (
                     self._evidence_recorder is not None
                     and self._evidence_recorder.state == "disconnected"

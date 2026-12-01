@@ -17,7 +17,13 @@ from dutchmate_cli.lifecycle import (
 )
 from dutchmate_core.backends.settings import BackendSettings
 from dutchmate_core.device_connection.discovery import SerialPortCandidate
-from dutchmate_core.profile import DutProfile, DutProfileConfig, resolve_dut_profile
+from dutchmate_core.profile import (
+    DutProfile,
+    DutProfileConfig,
+    UartProfileConfig,
+    resolve_dut_profile,
+)
+from dutchmate_core.validation import ENHANCED_UART_BAUDRATES
 
 
 class FakeProcess:
@@ -32,7 +38,7 @@ def enhanced_settings(serial_port: str | None = None) -> BackendSettings:
         mode="enhanced",
         serial_port=serial_port,
         reconnect_timeout_s=5.0,
-        baudrate=460800,
+        baudrate=115200,
         data_bits=8,
         parity="none",
         stop_bits=1,
@@ -104,7 +110,7 @@ def test_start_service_spawns_background_process_and_writes_pid(
             "--topology",
             "external_uart",
             "--baudrate",
-            "460800",
+            "115200",
             "--data-bits",
             "8",
             "--parity",
@@ -185,7 +191,7 @@ def test_stop_service_sends_sigterm_and_removes_pid_file(tmp_path: Path) -> None
 
     result = stop_service(
         pid_file=pid_file,
-        is_running=lambda _pid: True,
+        is_running=lambda _pid: not killed,
         kill=lambda pid, sig: killed.append((pid, sig)),
     )
 
@@ -199,6 +205,22 @@ def test_stop_service_reports_missing_pid_file(tmp_path: Path) -> None:
         stop_service(pid_file=tmp_path / "missing.pid")
 
     assert str(error.value) == "Device Core Service is not running."
+
+
+def test_stopping_service_still_blocks_start_while_it_drains(tmp_path: Path) -> None:
+    pid_file = tmp_path / "service.pid"
+    pid_file.write_text("4242\n", encoding="utf-8")
+    result = stop_service(
+        pid_file=pid_file, is_running=lambda _pid: True, kill=lambda *_args: None,
+        wait_timeout_s=0,
+    )
+    assert not result.stopped
+    assert pid_file.read_text(encoding="utf-8") == "4242\n"
+    with pytest.raises(LifecycleError, match="already running"):
+        start_service(
+            profile=resolve_dut_profile(DutProfileConfig(), mode="enhanced"),
+            pid_file=pid_file, is_running=lambda _pid: True, health_check=lambda _url: False,
+        )
 
 
 def test_start_command_reports_started_service(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -234,8 +256,14 @@ def test_start_command_reports_started_service(monkeypatch: pytest.MonkeyPatch) 
     assert result.output == "Device Core Service started (pid 4242, http://127.0.0.1:2040)\n"
 
 
+@pytest.mark.parametrize(
+    ("mode", "baudrate"),
+    [("basic", 230400), *(("enhanced", rate) for rate in ENHANCED_UART_BAUDRATES)],
+)
 def test_start_command_passes_one_resolved_profile_with_cli_overrides(
     monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    baudrate: int,
 ) -> None:
     received: list[DutProfile] = []
 
@@ -264,21 +292,23 @@ def test_start_command_passes_one_resolved_profile_with_cli_overrides(
         lambda: CliConfig(
             profile=DutProfileConfig(
                 name="fixture",
-                mode="basic",
+                mode=mode,
                 serial_port="/dev/ttyUSB0",
+                uart=UartProfileConfig(baudrate=115200),
             )
         ),
     )
     monkeypatch.setattr(main, "start_service", fake_start_service)
+    monkeypatch.setattr(main, "list_dutchmate_candidates", lambda: [])
 
-    result = CliRunner().invoke(main.app, ["start", "--baudrate", "230400"])
+    result = CliRunner().invoke(main.app, ["start", "--baudrate", str(baudrate)])
 
     assert result.exit_code == 0
     assert len(received) == 1
     assert received[0].name == "fixture"
-    assert received[0].backend_mode == "basic"
+    assert received[0].backend_mode == mode
     assert received[0].current_serial_port == "/dev/ttyUSB0"
-    assert received[0].uart.baudrate == 230400
+    assert received[0].uart.baudrate == baudrate
 
 
 def test_start_command_requires_explicit_or_configured_backend(

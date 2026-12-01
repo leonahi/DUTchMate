@@ -63,6 +63,7 @@ def status_payload(status: DeviceCoreStatus) -> dict[str, object]:
         "profile_name": status.profile_name,
         "profile_digest_sha256": status.profile_digest_sha256,
         "effective_profile": status.effective_profile,
+        **({"applied_uart": status.applied_uart} if status.backend_mode == "enhanced" else {}),
         "port": status.port,
         "firmware": status.firmware,
         "device": status.device,

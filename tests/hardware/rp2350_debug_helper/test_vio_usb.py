@@ -70,6 +70,7 @@ def usb_harness(tmp_path):
             "telemetry.c",
             "hello.c",
             "connection_epoch.c",
+            "command_response.c",
             "output_drain.c",
         ]
     ]
@@ -96,3 +97,28 @@ def test_usb_voltage_order_and_complete_ack_gate(usb_harness, scenario):
     )
     if scenario in ("delayed-poll", "completion-race"):
         assert [frame["type"] for frame in events] == ["uart", "dut_vio", "uart"]
+
+
+def test_usb_uart_configuration_orders_ack_ahead_of_new_rate_rx(usb_harness):
+    result = subprocess.run([usb_harness, "uart-cutover"], check=True, capture_output=True)
+    ack, uart, status = map(json.loads, result.stdout.splitlines())
+    assert ack == {"ok": True, "timestamp_us": 20, "baudrate": 921600}
+    assert uart["type"] == "uart" and uart["timestamp_us"] == 21
+    assert status["type"] == "buffer_status"
+
+
+def test_usb_uart_configuration_interruption_does_not_unlock_commands(usb_harness):
+    result = subprocess.run([usb_harness, "uart-interrupted-ack"], check=True, capture_output=True)
+    assert result.stdout == b""
+
+
+def test_usb_command_response_has_priority_between_high_rate_transfers(usb_harness):
+    result = subprocess.run(
+        [usb_harness, "command-between-transfers"], check=True, capture_output=True,
+    )
+    frames = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [frame["timestamp_us"] for frame in frames if frame.get("type") == "uart"] == list(
+        range(10, 42)
+    )
+    acknowledgement = next(index for index, frame in enumerate(frames) if "ok" in frame)
+    assert 0 < acknowledgement < len(frames) - 1

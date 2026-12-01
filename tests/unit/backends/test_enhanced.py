@@ -98,6 +98,18 @@ async def test_async_enhanced_uart_sender_uses_same_acknowledgement_rules() -> N
     assert transport.requests == [(b'{"cmd":"uart_send","data_b64":"Z28K"}\n', 1.0)]
 
 
+async def test_maximum_send_at_300_baud_uses_wire_budget_and_operation_cap() -> None:
+    transport = FakeAsyncCommandTransport(
+        CommandSuccessMessage(timestamp_us=500, bytes_accepted=1024)
+    )
+    sender = AsyncEnhancedUartSender(transport, baudrate=300)
+
+    await sender.send_uart(bytes(1024))
+    await sender.send_uart(bytes(1024), timeout_s=34.9)
+
+    assert [timeout for _, timeout in transport.requests] == pytest.approx([35.579, 34.9])
+
+
 @pytest.mark.parametrize(
     "response",
     [

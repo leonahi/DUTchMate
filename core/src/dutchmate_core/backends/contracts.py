@@ -1,6 +1,7 @@
 """Backend-neutral identity, timing, event, and receive-source contracts."""
 
 from dataclasses import dataclass
+from threading import Event
 from typing import Literal, Protocol, TypeAlias
 
 from dutchmate_core.dut_vio import DutVioSample
@@ -332,7 +333,9 @@ class BackendUartSendResult:
 class UartSender(Protocol):
     """Backend-neutral port for complete UART payload transmission."""
 
-    def send_uart(self, data: bytes) -> BackendUartSendResult:
+    def send_uart(
+        self, data: bytes, *, timeout_s: float | None = None, cancellation: Event | None = None,
+    ) -> BackendUartSendResult:
         """Submit every payload byte or raise a backend write error."""
 
 

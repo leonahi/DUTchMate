@@ -41,14 +41,29 @@ def test_resolve_basic_profile_uses_conservative_uart_defaults() -> None:
     assert profile.controls == ()
 
 
-def test_resolve_enhanced_profile_uses_fixed_uart_and_discovery_selector() -> None:
+def test_resolve_enhanced_profile_defaults_to_115200_and_discovery() -> None:
     profile = resolve_dut_profile(DutProfileConfig(), mode="enhanced")
 
     assert profile.backend_mode == "enhanced"
     assert profile.selector.strategy == "enhanced_discovery"
     assert profile.selector.exact_path is None
     assert profile.current_serial_port is None
-    assert profile.uart.baudrate == 460800
+    assert profile.uart.baudrate == 115200
+
+
+@pytest.mark.parametrize(
+    "baudrate", [300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600,
+                 115200, 230400, 460800, 921600],
+)
+def test_enhanced_uart_accepts_supported_override(baudrate: int) -> None:
+    config = parse_dut_profile_config({"hardware": {"uart": {"baudrate": 460800}}})
+    profile = resolve_dut_profile(config, mode="enhanced", baudrate=baudrate)
+    assert profile.uart.baudrate == baudrate
+
+
+def test_enhanced_uart_rejects_an_unsupported_rate() -> None:
+    with pytest.raises(DutProfileError, match="supported Enhanced UART baud rates"):
+        resolve_dut_profile(DutProfileConfig(), mode="enhanced", baudrate=14400)
 
 
 def test_parse_profile_includes_topology_uart_and_sorted_gpio_projection() -> None:

@@ -22,38 +22,44 @@ states, and exposes its initial USB CDC identity:
 - DTR must remain asserted for 100 ms before one connection epoch starts; the
   firmware publishes USB carrier-ready state and emits the exact v1 `hello`
   first and once, while DTR loss forces the GPIO safe state;
-- the portable UART RX core defines exactly 32,768 raw bytes and 512 timestamp
+- the portable UART RX core defines exactly 32,768 raw bytes and 2,048 timestamp
   descriptors, preserves FIFO ordering across wrap, and drops oldest data on
   byte or descriptor exhaustion;
-- boot-cumulative high-water and loss counters plus bounded overflow-episode
+- acquisition-interval high-water and loss counters plus bounded overflow-episode
   state feed the telemetry adapter;
-- UART0 uses GP0/GP1 at fixed 460800 baud, 8-N-1 with no flow control;
+- UART0 uses GP0/GP1 at 8N1 with no flow control. Every epoch starts at 460800
+  for legacy v1 hosts. The first command may select a supported rate through
+  `configure_uart`. The USB owner applies the rate and clears old observations
+  before sending the acknowledgement, then drains new-rate observations;
 - one RP2350 64-bit microsecond timer value is sampled for every UART RX
   interrupt callback, and all bytes drained by that callback retain it;
 - UART RX and its bidirectional translator start only after the connection
   epoch's `hello`; DTR loss or a UART driver API fault stops RX, disables the
-  translator, and discards retained bytes while preserving boot counters;
+  translator, and discards retained bytes;
   positive line-error flags such as break or framing are cleared without
   ending the epoch so DUT reset cannot prevent later boot bytes from arriving;
 - the sole CDC writer drains at most 1,024 raw bytes per v1 `uart` event,
-  preserves each callback timestamp, and emits exact compact JSON with base64
-  payloads;
+  capped at 128 per event when batching. It preserves each callback timestamp
+  and emits exact compact JSON with base64 payloads;
 - the writer drains up to 32 immediately ready outputs per bounded batch and
   skips its 10 ms idle backoff while a full batch shows that output remains;
-  DTR is still checked while every frame advances and again between batches;
+  at 230400 baud and above it batches complete NDJSON frames into bounded USB
+  writes while preserving timestamps and order. DTR is checked during writes
+  and again between batches;
 - internal 64-bit observation sequences keep retained UART chunks and overflow
   episodes ordered without changing the v1 wire format.
 - each closed overflow episode emits one exact v1 `buffer_overflow` record
   before any later UART data;
-- a boot-cumulative `buffer_status` snapshot is scheduled every second, with at
+- a `buffer_status` snapshot is scheduled immediately after a negotiated cutover
+  and every second thereafter, with at
   most one pending snapshot coalesced to the newest sample;
 - UART, overflow, and status evidence share one sequence-ordered CDC writer;
   encoding and USB output remain outside the RX ring spinlock.
 - the hardware-independent host-command framer retains at most 2,047 bytes,
   accepts exact 2,048-byte LF or CRLF frames, removes only one final CR, returns
   one frame at a time, and discards oversized input through LF before resuming.
-- the portable v1 decoder validates all four command shapes, rejects extra or
-  duplicate fields, enforces CTRL, pulse, and base64 bounds, and produces typed
+- the portable v1 decoder validates command shapes, rejects extra or
+  duplicate fields, enforces UART baud, CTRL, pulse, and base64 bounds, and produces typed
   command values without hardware side effects;
 - exact compact success, timestamp, UART-acceptance, and bounded error response
   encoders validate wire limits, UTF-8 details, and JSON escaping.
@@ -66,9 +72,9 @@ states, and exposes its initial USB CDC identity:
 - the portable UART TX owner copies exactly 1..1024 bytes, advances through
   partial FIFO fills, waits for physical completion, and terminalizes timeout,
   cancellation, or driver faults without retrying an ambiguous transmission;
-- the RP2350 UART0 adapter shares the existing interrupt callback, protects TX
-  state from ISR/thread races, and uses a work item to keep the PL011 software
-  kick from blocking the command/control owner;
+- the RP2350 UART0 adapter preloads the TX FIFO and uses hardware threshold
+  interrupts for refills. The command owner polls for the final stop bit after
+  the last refill and applies a baud- and payload-dependent deadline;
 - the hardware-independent command executor routes typed configure, state,
   pulse, and UART-send commands through the existing owners, permits exactly
   one command or response at a time, and emits the exact v1 response only after
@@ -81,7 +87,7 @@ states, and exposes its initial USB CDC identity:
 - a higher-priority command/control thread owns the executor, CTRL state, pulse
   expiry, and UART TX completion while the main USB TX owner serializes complete
   responses with ordered evidence;
-- command responses take the response lane before the next evidence frame;
+- command responses take priority before the next CDC evidence transfer;
   evidence observation ordering remains unchanged, and every epoch starts with
   `hello` before command ingress becomes active;
 - one portable CDC TX owner copies each complete frame into a bounded
@@ -93,9 +99,10 @@ states, and exposes its initial USB CDC identity:
   full-speed USB transfers instead of forcing a completion at every frame's
   first packet boundary;
 - the Zephyr CDC callback performs FIFO writes while the main USB TX owner
-  starts, polls, and cancels frames; zero, negative, or over-reported progress
-  and 250 ms without progress end the epoch, while DTR loss discards staged
-  suffix bytes without application-level replay;
+  starts, polls, and cancels frames. Zero, negative, or over-reported progress
+  ends the epoch. The no-progress bound is 250 ms for hello and command responses
+  at every rate, and for evidence except at 921600, where evidence has 750 ms.
+  DTR loss discards staged suffix bytes without application-level replay;
 - malformed, schema-invalid, and oversized frames produce one bounded existing
   v1 error; epoch end discards partial input, queued commands, and unsent
   responses.

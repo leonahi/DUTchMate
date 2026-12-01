@@ -141,7 +141,9 @@ class BasicBackendConnection:
 
         return apply_capability_policy(self._info.capabilities, self._capability_policy)
 
-    def send_uart(self, data: bytes) -> BackendUartSendResult:
+    def send_uart(
+        self, data: bytes, *, timeout_s: float | None = None, cancellation: Event | None = None,
+    ) -> BackendUartSendResult:
         """Write a complete UART payload, retrying ordered short writes."""
 
         if "uart_send" not in self.capabilities:

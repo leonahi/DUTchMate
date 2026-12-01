@@ -78,7 +78,7 @@ class FakePhysicalBackend:
         self.write_failure = None
         self.control_failure = None
 
-    def send_uart(self, data):
+    def send_uart(self, data, **_options):
         self.tx.append(data)
         self.sent.set()
         self.on_send()

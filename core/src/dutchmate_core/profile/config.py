@@ -13,8 +13,8 @@ from typing import Any, Final, Literal, cast
 from dutchmate_core.backends.contracts import BackendMode
 from dutchmate_core.backends.settings import (
     DEFAULT_BASIC_BAUDRATE,
+    DEFAULT_ENHANCED_BAUDRATE,
     DEFAULT_RECONNECT_TIMEOUT_S,
-    ENHANCED_BAUDRATE,
 )
 from dutchmate_core.gpio_config.config import GpioConfigError, parse_hardware_gpio_config
 from dutchmate_core.profile.models import (
@@ -27,7 +27,7 @@ from dutchmate_core.profile.models import (
     SerialSelector,
     UartProfileConfig,
 )
-from dutchmate_core.validation import validate_serial_port
+from dutchmate_core.validation import ENHANCED_UART_BAUDRATES, validate_serial_port
 
 MAX_PROFILE_NAME_BYTES: Final = 128
 MAX_PROFILE_PROJECTION_BYTES: Final = 65536
@@ -193,12 +193,13 @@ def resolve_dut_profile(
     configured_baudrate = config.uart.baudrate if baudrate is None else baudrate
     if configured_baudrate is None:
         resolved_baudrate = (
-            DEFAULT_BASIC_BAUDRATE if resolved_mode == "basic" else ENHANCED_BAUDRATE
+            DEFAULT_BASIC_BAUDRATE if resolved_mode == "basic" else DEFAULT_ENHANCED_BAUDRATE
         )
     else:
         resolved_baudrate = _positive_integer(configured_baudrate, field="UART baudrate")
-    if resolved_mode == "enhanced" and resolved_baudrate != ENHANCED_BAUDRATE:
-        raise DutProfileError(f"Enhanced backend baudrate is fixed at {ENHANCED_BAUDRATE}")
+    if resolved_mode == "enhanced" and resolved_baudrate not in ENHANCED_UART_BAUDRATES:
+        supported = ", ".join(map(str, ENHANCED_UART_BAUDRATES))
+        raise DutProfileError(f"Use one of the supported Enhanced UART baud rates: {supported}")
 
     resolved_data_bits = _fixed_integer(
         config.uart.data_bits if data_bits is None else data_bits,

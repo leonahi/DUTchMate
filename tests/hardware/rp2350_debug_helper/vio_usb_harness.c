@@ -8,6 +8,10 @@ static uint64_t now_us, completed_at, completion_sequence;
 static bool adc_active, adc_done, config_ready, config_enabled, response_ready;
 static bool dtr = true;
 static bool fail_tx;
+static uint32_t uart_configuration;
+static bool uart_configured;
+static unsigned int uart_config_attempts, cdc_writes;
+static bool queue_response_after_write;
 static unsigned irq_depth;
 static bool race_mode, inject_completion;
 static void complete(uint64_t at);
@@ -29,8 +33,13 @@ int uart_line_ctrl_set(const struct device *dev, int field, uint32_t value)
 { (void)dev; (void)field; (void)value; return 0; }
 bool device_is_ready(const struct device *dev) { (void)dev; return true; }
 int dutchmate_cdc_tx_initialize(const struct device *dev) { (void)dev; return 0; }
-enum dmh_cdc_tx_result dutchmate_cdc_tx_start(const uint8_t *frame, size_t length)
-{ if (!fail_tx && dtr) fwrite(frame,1,length,stdout); return DMH_CDC_TX_PENDING; }
+enum dmh_cdc_tx_result dutchmate_cdc_tx_start(const uint8_t *frame, size_t length, uint64_t timeout)
+{
+ assert(timeout >= 250000); cdc_writes++;
+ if (!fail_tx && dtr) fwrite(frame,1,length,stdout);
+ if (queue_response_after_write) { response_ready=true; queue_response_after_write=false; }
+ return DMH_CDC_TX_PENDING;
+}
 enum dmh_cdc_tx_result dutchmate_cdc_tx_poll(void)
 { return fail_tx ? DMH_CDC_TX_INVALID_ARGUMENT : DMH_CDC_TX_COMPLETED; }
 void dutchmate_cdc_tx_cancel(void) {}
@@ -44,9 +53,15 @@ bool dutchmate_command_runtime_take_response(const char **response,size_t *lengt
 { if (!response_ready) return false; response_ready=false;
   *response="{\"ok\":true,\"timestamp_us\":0}\n"; *length=strlen(*response); return true; }
 void dutchmate_command_runtime_response_sent(void) { config_ready=true; }
+bool dutchmate_command_runtime_take_uart_configuration(uint32_t *baudrate)
+{ *baudrate=uart_configuration; uart_configuration=0; return *baudrate!=0; }
+void dutchmate_command_runtime_uart_configured(void) { uart_configured=true; }
 bool dutchmate_command_runtime_take_sense_configuration(bool *enabled)
 { if (!config_ready) return false; config_ready=false; *enabled=config_enabled; return true; }
 int dutchmate_uart_rx_start(void) { return 0; }
+int dutchmate_uart_rx_configure(uint32_t baudrate, uint64_t *cutover)
+{ uart_config_attempts++; assert(baudrate==921600); dmh_uart_rx_ring_init(&ring); *cutover=now_us;
+  now_us++; uart(now_us); return 0; }
 void dutchmate_uart_rx_stop(void) {}
 bool dutchmate_uart_rx_faulted(void) { return false; }
 void dutchmate_uart_rx_snapshot_observation(struct dmh_uart_rx_snapshot *snapshot,uint64_t *seq)
@@ -73,6 +88,30 @@ int main(int argc,char **argv)
  struct dmh_vio_adc_port port=dutchmate_platform_vio_port();
  dmh_uart_rx_ring_init(&ring); dmh_telemetry_schedule_init(&schedule);
  dmh_vio_sense_init(&vio_sense,&port,3300,false);
+ if (!strcmp(argv[1],"command-between-transfers")) {
+  static const uint8_t payload[64] = {0};
+  active_uart_baudrate=921600;
+  for (uint64_t t=10; t<42; t++) {
+   assert(dmh_uart_rx_ring_push(&ring,0,t,payload,sizeof(payload))==0);
+  }
+  queue_response_after_write=true;
+  assert(drain_one_output(&schedule)==1 && cdc_writes==1 && response_ready);
+  assert(drain_one_output(&schedule)==1 && cdc_writes==2 && !response_ready);
+  while (drain_one_output(&schedule)>0) {}
+  return 0;
+ }
+ if (!strcmp(argv[1],"uart-cutover") || !strcmp(argv[1],"uart-interrupted-ack")) {
+  uart(10); now_us=20; uart_configuration=921600;
+  if (!strcmp(argv[1],"uart-interrupted-ack")) dtr=false;
+  int result=drain_one_output(&schedule);
+  if (!dtr) {
+   assert(result==-ENOTCONN && !uart_configured && uart_config_attempts==0);
+   return 0;
+  }
+  assert(result==1 && uart_configured);
+  while (drain_one_output(&schedule)>0) {}
+  return 0;
+ }
  response_ready=true; config_enabled=true;
  if (!strcmp(argv[1],"failed-ack")) fail_tx=true;
  if (!strcmp(argv[1],"interrupted-ack")) dtr=false;

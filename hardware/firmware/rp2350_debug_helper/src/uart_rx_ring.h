@@ -6,7 +6,8 @@
 #include <stdint.h>
 
 #define DUTCHMATE_UART_RING_BUFFER_SIZE_BYTES (32U * 1024U)
-#define DMH_UART_RX_DESCRIPTOR_CAPACITY 512U
+/* One descriptor per 16 bytes at the PL011 half-full RX threshold. */
+#define DMH_UART_RX_DESCRIPTOR_CAPACITY (DUTCHMATE_UART_RING_BUFFER_SIZE_BYTES / 16U)
 
 /* Caller serializes operations; the Zephyr adapter supplies the spinlock. */
 

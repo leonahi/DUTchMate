@@ -16,7 +16,7 @@ FIRMWARE_VERSION = (
 
 
 def test_debug_helper_has_an_independent_semantic_version() -> None:
-    assert FIRMWARE_VERSION.read_text(encoding="utf-8") == "0.1.0\n"
+    assert FIRMWARE_VERSION.read_text(encoding="utf-8") == "0.2.0\n"
 
 
 def test_provenance_collector_copies_and_hashes_firmware_artifacts(tmp_path: Path) -> None:

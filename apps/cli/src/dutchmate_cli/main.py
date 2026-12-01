@@ -101,7 +101,7 @@ def start(
     ] = None,
     baudrate: Annotated[
         int | None,
-        typer.Option("--baudrate", help="DUT UART baudrate."),
+        typer.Option("--baudrate", help="DUT UART baud rate. Enhanced defaults to 115200."),
     ] = None,
 ) -> None:
     """Start the Device Core Service."""
@@ -159,7 +159,10 @@ def stop() -> None:
     except LifecycleError as exc:
         _fail(str(exc))
 
-    typer.echo(f"Device Core Service stopped (pid {result.pid})")
+    if result.stopped:
+        typer.echo(f"Device Core Service stopped (pid {result.pid})")
+    else:
+        typer.echo(f"Device Core Service is still shutting down (pid {result.pid})")
 
 
 @app.command()

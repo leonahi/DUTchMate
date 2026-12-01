@@ -178,6 +178,20 @@
       }
     },
     {
+      "title": "DUT UART Configuration Response",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "timestamp_us", "baudrate"],
+      "properties": {
+        "ok": {"const": true},
+        "timestamp_us": {"$ref": "#/$defs/timestamp_us"},
+        "baudrate": {
+          "type": "integer",
+          "enum": [300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
+        }
+      }
+    },
+    {
       "$ref": "errors.schema.json"
     },
     {

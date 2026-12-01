@@ -202,9 +202,14 @@ class EnhancedAsyncHost:
             lambda: control.set_control_state(channel=channel, state=state)
         )
 
-    def send_uart(self, data: bytes) -> BackendUartSendResult:
+    def send_uart(
+        self, data: bytes, *, timeout_s: float | None = None,
+        cancellation: threading.Event | None = None,
+    ) -> BackendUartSendResult:
         sender = self._uart_sender_for_operation()
-        return self._submit(lambda: sender.send_uart(data))
+        return self._submit(
+            lambda: sender.send_uart(data, timeout_s=timeout_s, cancellation=cancellation),
+        )
 
     def read_event(self) -> BackendEvent | None:
         return self._read_event(DEFAULT_ENHANCED_EVENT_POLL_TIMEOUT_S)
@@ -383,18 +388,31 @@ async def _open_host_on_owner_loop(
     segment_id: int,
     open_adapter: OpenAsyncEnhancedAdapter,
     monotonic_clock: Callable[[], float],
+    deadline: float | None,
 ) -> _OpenedHost:
-    adapter = await open_adapter(
+    remaining = None if deadline is None else deadline - monotonic_clock()
+    if remaining is not None and remaining <= 0:
+        error = TimeoutError("Enhanced ownership deadline expired before opening the helper")
+        mark_open_cleanup(error, True)
+        raise error
+    opening = open_adapter(
         port=port,
         baudrate=baudrate,
         segment_id=segment_id,
         monotonic_clock=monotonic_clock,
     )
     try:
+        adapter = await asyncio.wait_for(opening, remaining)
+    except asyncio.TimeoutError as exc:
+        confirmed = getattr(exc.__cause__, "cleanup_confirmed", None)
+        if confirmed is not None:
+            mark_open_cleanup(exc, confirmed)
+        raise
+    try:
         return _OpenedHost(
             adapter=adapter,
             control=AsyncEnhancedDeviceControl(adapter),
-            uart_sender=AsyncEnhancedUartSender(adapter),
+            uart_sender=AsyncEnhancedUartSender(adapter, baudrate=baudrate),
             info=adapter.info,
             segment_id=adapter.segment_id,
             segment=adapter.segment,
@@ -416,6 +434,7 @@ def open_enhanced_async_host(
     segment_id: int,
     open_adapter: OpenAsyncEnhancedAdapter = open_async_enhanced_serial_adapter,
     monotonic_clock: Callable[[], float] = time.monotonic,
+    deadline: float | None = None,
 ) -> EnhancedAsyncHost:
     """Open one ready Enhanced adapter on its permanent owner loop."""
 
@@ -428,6 +447,7 @@ def open_enhanced_async_host(
                 segment_id=segment_id,
                 open_adapter=open_adapter,
                 monotonic_clock=monotonic_clock,
+                deadline=deadline,
             )
         )
         host._install(opened)

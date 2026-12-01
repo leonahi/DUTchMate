@@ -35,6 +35,7 @@ def test_status_returns_disconnected_runtime_state() -> None:
         "profile_name": None,
         "profile_digest_sha256": None,
         "effective_profile": None,
+        "applied_uart": None,
         "port": "/dev/ttyACM0",
         "firmware": None,
         "device": None,

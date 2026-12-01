@@ -1,6 +1,7 @@
 """Real asyncio/pyserial-asyncio streams backed only by a test-owned pipe."""
 
 import asyncio
+import base64
 import json
 import os
 
@@ -12,11 +13,14 @@ class PipeSerial:
     """Substitute the OS serial resource, retaining the installed transport logic."""
 
     def __init__(
-        self, *, origin_us=1000, close_mode="closed", power_sense=False, sense_response="ok"
+        self, *, origin_us=1000, close_mode="closed", power_sense=False, sense_response="ok",
+        uart_configuration="ok", uart_send_delay=0.0,
     ):
         self.before_sense_ack = 0
         self.power_sense = power_sense
         self.sense_response = sense_response
+        self.uart_configuration = uart_configuration
+        self.uart_send_delay = uart_send_delay
         self.origin_us = origin_us
         self.close_mode = close_mode
         self.fd, self.write_fd = os.pipe()
@@ -40,6 +44,33 @@ class PipeSerial:
     def write(self, data):
         command = json.loads(data)
         self.commands.append(command)
+        if command["cmd"] == "configure_uart":
+            if self.uart_configuration == "timeout":
+                return len(data)
+            if self.uart_configuration == "legacy":
+                frames = [{"ok": False, "error": "invalid_argument", "detail": "Unknown field"}]
+            else:
+                baudrate = command["baudrate"] if self.uart_configuration == "ok" else 600
+                frames = [
+                    self._uart_frame(1, b"OLD"),
+                    {"ok": True, "timestamp_us": self.origin_us + 2, "baudrate": baudrate},
+                    self._uart_frame(3, b"NEW\n"),
+                ]
+            self.loop.call_soon_threadsafe(
+                self.protocol.data_received,
+                b"".join(json.dumps(frame).encode() + b"\n" for frame in frames),
+            )
+            return len(data)
+        if command["cmd"] == "uart_send":
+            response = {
+                "ok": True, "timestamp_us": self.origin_us + 5,
+                "bytes_accepted": len(base64.b64decode(command["data_b64"])),
+            }
+            self.loop.call_soon_threadsafe(
+                self.loop.call_later, self.uart_send_delay,
+                self.protocol.data_received, json.dumps(response).encode() + b"\n",
+            )
+            return len(data)
         if command["cmd"] == "configure_power_sense":
             if self.sense_response == "timeout":
                 return len(data)
@@ -101,6 +132,12 @@ class PipeSerial:
             self.protocol.data_received, json.dumps(response).encode() + b"\n"
         )
         return len(data)
+
+    def _uart_frame(self, offset, data):
+        return {
+            "type": "uart", "channel": 0, "timestamp_us": self.origin_us + offset,
+            "data_b64": base64.b64encode(data).decode(),
+        }
 
     def close(self):
         self.close_calls += 1

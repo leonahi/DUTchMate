@@ -138,6 +138,17 @@ an explicit port or auto-selects one metadata-hinted DUTchMate candidate;
 multiple candidates require an explicit port, while no candidate starts the
 service disconnected in Enhanced mode.
 
+Enhanced resolves the DUT-facing rate from `--baudrate`, then
+`[hardware.uart].baudrate`, then 115200. Keep `baudrate = 460800` in the profile
+or pass `--baudrate 460800` when using a legacy helper or a 460800 DUT.
+This selection retains the original helper handshake. All other supported
+rates require configurable helper firmware and fail acquisition if the helper
+cannot apply the rate. `dutchmate status` reports the resolved profile and the
+applied UART configuration separately. Stop and start the service to change
+baud. When `stop` reports that the process is still shutting down, the PID
+guard rejects overlapping starts until that process exits. See the
+[complete rate list and acceptance criteria](specs/phase1_implementation_spec.md#72-enhanced-uart-settings).
+
 Use `uv lock` after dependency declarations change. Commit the shared
 `uv.lock` update with those declarations.
 

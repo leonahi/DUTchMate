@@ -196,6 +196,19 @@
       }
     },
     {
+      "title": "Configure DUT UART",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cmd", "baudrate"],
+      "properties": {
+        "cmd": {"const": "configure_uart"},
+        "baudrate": {
+          "type": "integer",
+          "enum": [300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
+        }
+      }
+    },
+    {
       "title": "Configure Power Sense",
       "type": "object",
       "additionalProperties": false,

@@ -54,6 +54,12 @@ before publication. The recorder then admits the new segment and reconnect
 result before receiving from the replacement. Exactly one physical reader owns
 each connection; operations cannot initiate their own reconnect attempts.
 
+An Enhanced candidate applies the immutable profile's rate before admitting a
+segment, using the fixed 460800 handshake or the configuration acknowledgement
+defined in [section 7.2](phase1_implementation_spec.md#72-enhanced-uart-settings).
+Acknowledgement failure preserves the previous segment and carries its own
+lifecycle diagnostic. A long TX command does not extend an ownership deadline.
+
 For a new Enhanced helper epoch, the persisted segment precedes required Profile
 GPIO initialization, and `reconnect_succeeded` / `reacquire_succeeded` follows
 its acknowledgements. The runtime invalidates previous physical acceptance and
@@ -83,6 +89,8 @@ configuration attempts. No reconnect deadline is extended.
 
 Enhanced stream cleanup confirms both that the retained serial resource reports
 `is_open == False` and that the transport has released its serial reference.
+It also verifies that any worker-thread command write has finished. Cancelling
+the async waiter alone can leave a serial write or flush in progress.
 `is_closing()` or completion of the protocol close waiter alone is insufficient.
 Asyncio may deliver the same terminal read exception again through
 `wait_closed()`: that exact, previously observed exception does not represent

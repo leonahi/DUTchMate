@@ -28,6 +28,7 @@ DEFAULT_SESSION_ROOT: Final = DEFAULT_SESSION_PATH
 DEFAULT_PID_FILE: Final = Path(".dutchmate/dutchmate-service.pid")
 DEFAULT_LOG_FILE: Final = Path(".dutchmate/dutchmate-service.log")
 DEFAULT_START_TIMEOUT_SECONDS: Final = 5.0
+DEFAULT_STOP_WAIT_SECONDS: Final = 1.0
 
 
 class LifecycleError(RuntimeError):
@@ -58,6 +59,7 @@ class ServiceStopResult:
 
     pid: int
     pid_file: Path
+    stopped: bool = True
 
 
 def start_service(
@@ -180,6 +182,7 @@ def stop_service(
     pid_file: Path = DEFAULT_PID_FILE,
     is_running: Callable[[int], bool] | None = None,
     kill: Callable[[int, int], None] = os.kill,
+    wait_timeout_s: float = DEFAULT_STOP_WAIT_SECONDS,
 ) -> ServiceStopResult:
     """Stop the background Device Core Service process recorded in the PID file."""
 
@@ -193,6 +196,12 @@ def stop_service(
         raise LifecycleError("Device Core Service is not running.")
 
     kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + wait_timeout_s
+    while running_check(pid):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return ServiceStopResult(pid=pid, pid_file=pid_file, stopped=False)
+        time.sleep(min(0.05, remaining))
     _unlink_if_exists(pid_file)
     return ServiceStopResult(pid=pid, pid_file=pid_file)
 

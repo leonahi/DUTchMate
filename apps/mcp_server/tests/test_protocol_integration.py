@@ -339,7 +339,7 @@ async def service_call(service, client, name, arguments=None, *, status=200):
     result = await client.call_tool(name, arguments or {})
     assert len(service.transport.responses) == before + 1
     _, actual_status, payload = service.transport.responses[-1]
-    assert actual_status == status
+    assert actual_status == status, payload
     assert result.result_type == "complete"
     assert result.is_error is (status >= 400)
     assert result.structured_content == payload
@@ -501,16 +501,24 @@ async def test_actual_service_twelve_tools_share_real_v2_evidence_and_ownership(
 
 
 async def test_actual_service_monitor_match_and_normal_timeout(service_factory, monkeypatch):
-    service = service_factory()
+    now = [0.0]
+    window_s = 0.01
+    service = service_factory(clock=lambda: now[0])
     started = Event()
     original = service.recorder.start_monitor_operation
 
+    def expire_window():
+        now[0] += window_s
+
     def start(**kwargs):
         result = original(**kwargs)
+        if kwargs["operation_type"] == "monitor" and started.is_set():
+            expire_window()
         started.set()
         return result
 
     monkeypatch.setattr(service.recorder, "start_monitor_operation", start)
+    service.physical.on_send = expire_window
     async with Client(InMemoryTransport(service.server), mode="auto", cache=None) as client:
         pending = asyncio.create_task(
             service_call(
@@ -535,7 +543,7 @@ async def test_actual_service_monitor_match_and_normal_timeout(service_factory, 
             "monitor",
             {
                 "conditions": [{"pattern": "NEVER"}],
-                "timeout_s": 0.01,
+                "timeout_s": window_s,
             },
         )
         assert_operation_projection(timed_out, "timeout")
@@ -547,7 +555,7 @@ async def test_actual_service_monitor_match_and_normal_timeout(service_factory, 
             {
                 "data_b64": "AP8=",
                 "conditions": [{"pattern": "NEVER"}],
-                "timeout_s": 0.01,
+                "timeout_s": window_s,
             },
         )
         assert_operation_projection(interaction, "timeout")
@@ -558,11 +566,14 @@ async def test_actual_service_monitor_match_and_normal_timeout(service_factory, 
 async def test_actual_service_interact_unknown_tx_is_not_retried(service_factory):
     from dutchmate_core.backends import BackendDisconnectedError, BackendWriteError
 
-    service = service_factory()
+    now = [0.0]
+    window_s = 0.05
+    service = service_factory(clock=lambda: now[0])
 
     def disconnect_before_ack():
         service.source.publish(BackendDisconnectedError("test transport lost"))
         assert service.recorder.wait_for_disconnect(timeout_s=2)
+        now[0] += window_s
 
     service.physical.on_send = disconnect_before_ack
     service.physical.write_failure = BackendWriteError(
@@ -577,7 +588,7 @@ async def test_actual_service_interact_unknown_tx_is_not_retried(service_factory
             "interact",
             {
                 "data_b64": "eA==",
-                "duration_s": 0.05,
+                "duration_s": window_s,
             },
         )
         assert_operation_projection(interaction, "disconnected")

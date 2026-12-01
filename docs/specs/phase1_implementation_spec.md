@@ -354,9 +354,206 @@ evidence model.
 
 ### 7.2 Enhanced UART settings
 
-The Enhanced Debug Helper DUT-facing UART baseline remains 460800 8N1 with no
-flow control unless the firmware/protocol contract is revised atomically. USB
-CDC host line coding is transport metadata and is not the DUT UART baud.
+Legacy host and helper builds use fixed 460800 baud. The configurable Enhanced
+contract covers the updated host and helper together. Section 7.2.5 defines
+automated acceptance and physical bench qualification for release builds.
+
+#### 7.2.1 Rate selection and migration
+
+Enhanced accepts exactly these nominal integer baud rates on the DUT-facing
+UART0: **300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400,
+460800 and 921600**. Resolution order is `dutchmate start --baudrate`, then
+`[hardware.uart].baudrate`, then **115200**. Both CLI and direct service startup
+MUST validate the resolved value before opening the helper. Framing stays 8N1
+with no flow control. TX continues to require the profile's `tx_enabled` opt-in.
+USB CDC line coding remains independent transport metadata.
+
+| Host | Helper | Result |
+| --- | --- | --- |
+| Legacy | Legacy or configurable | 460800 through the original v1 handshake. |
+| Updated, resolved to 460800 | Legacy or configurable | 460800 through the original v1 handshake. |
+| Updated, resolved to another supported rate, including omitted configuration | Configurable | Apply and acknowledge that exact nominal rate in each helper epoch. |
+| Updated, resolved to another supported rate, including omitted configuration | Legacy | Fail acquisition with an unsupported-firmware diagnostic. |
+
+Existing Enhanced profiles and scripts that rely on the former implicit rate
+MUST explicitly pin `[hardware.uart].baudrate = 460800` or pass
+`--baudrate 460800` to retain it on the next service start. Existing explicit
+settings retain their meaning. Deployment documentation and release notes MUST
+explain this default change, including the pinning step for legacy helpers and
+DUTs that still speak 460800. Hardware fixtures and examples that require 460800
+MUST pin it. Basic mode retains its existing settings and validation.
+
+No configuration error, failed negotiation or observed data may cause a
+substitution, trial of another rate or automatic baud detection. Changing baud
+requires a new service ownership session. Release/reacquire and automatic
+reconnect use the active immutable profile snapshot, even after a TOML edit.
+
+#### 7.2.2 Epoch configuration and provenance
+
+Every helper DTR epoch starts at 460800. Keep the existing v1 `hello`, its
+capabilities and the 460800 fast path compatible with older hosts. For every
+other selected rate the host MUST send `configure_uart` as the first command
+after `hello`, for example `{"cmd":"configure_uart","baudrate":115200}`. A
+successful response includes `ok: true`, `baudrate` equal to the applied nominal
+rate, and the device `timestamp_us` at the cutover. The extended response is
+sent only for this command. An older helper can reject the command or its
+unrecognized field with `invalid_command` or `invalid_argument`. For a valid
+request, either result maps to the unsupported-configuration diagnostic.
+A malformed or mismatched response, rejection,
+timeout, or disconnect prevents admission. Configuration has its own bounded
+control-plane deadline within any remaining ownership deadline.
+
+The helper MUST serialize configuration with command execution and CDC output,
+quiesce UART RX/TX, purge pending UART data and stale rate-dependent telemetry,
+and verify the applied UART configuration. Reset ring counters for the new
+acquisition interval. The helper can buffer new-rate observations as soon as RX
+is enabled, and MUST serialize the acknowledgement before emitting them. The
+new setting is volatile and fixed until the epoch ends. DTR loss or a driver
+fault MUST leave TX and the interface safe and prevent old FIFO data, pending
+commands or acknowledgements from reaching the next epoch. Apply failure MUST
+produce a bounded failure and leave the interface safe.
+
+The existing sole host reader MUST gate admission in wire order, including
+when the acknowledgement and the first accepted event share one read. For a
+negotiated rate, pre-cutover frames cannot set timestamp origin, match a
+condition, contribute ring-loss counts, or enter the journal. Startup and
+replacement remain unpublished until the rate and segment provenance are
+established. Idle links MUST be able to establish provenance through valid
+post-cutover status telemetry without requiring DUT bytes. Keep the reconnect
+window and existing ownership, GPIO initialization and cleanup rules. Boot
+capture at a negotiated rate starts at cutover. Trigger a controlled DUT reset
+after readiness when the earliest boot bytes are required.
+
+Status MUST distinguish the resolved profile from the currently applied UART
+settings. New v2 segment `serial` provenance MUST include nominal baud,
+framing, flow control, and whether the rate came from the fixed v1 baseline or
+an acknowledgement. Clear current applied status when the source is lost or
+released. Keep the canonical profile projection and digest, existing evidence
+schema and historical readers. No prior segment is backfilled. The applied
+nominal baud describes the helper configuration. Section 7.3 governs physical
+DUT compatibility.
+
+#### 7.2.3 TX execution deadlines
+
+For `N` transformed bytes, nominal wire time is `10 × N / baud` seconds. Keep
+the 1..1024-byte payload contract and its exact-byte audit. Firmware MUST allow
+the full wire time, including the final stop bit, using a conservative lower
+bound for the qualified line rate and a finite scheduling margin. The host
+command budget MUST in turn cover the firmware budget, USB dispatch and receipt
+of the acknowledgement. The legacy 100 ms firmware, 1 s command and 2 s
+standalone CLI/MCP request budgets are insufficient across the full rate set.
+An initial budget for negotiated rates is wire time at 99% of nominal, rounded
+up to milliseconds, plus 100 ms in firmware and a further 1 s for the host
+command. This gives a 35.579 s command bound for 1024 bytes at 300 baud, before
+client admission and evidence-settlement grace. Validate the margins with the
+release build under concurrent RX. Retain the short firmware and host command
+path at 460800 for legacy sessions.
+
+| Baud | Nominal RX bytes/s | Time for 1024 TX bytes | Ideal empty 32 KiB ring fill time |
+| ---: | ---: | ---: | ---: |
+| 300 | 30 | 34.133 s | 1092.267 s |
+| 600 | 60 | 17.067 s | 546.133 s |
+| 1200 | 120 | 8.533 s | 273.067 s |
+| 2400 | 240 | 4.267 s | 136.533 s |
+| 4800 | 480 | 2.133 s | 68.267 s |
+| 9600 | 960 | 1.067 s | 34.133 s |
+| 19200 | 1920 | 0.533 s | 17.067 s |
+| 38400 | 3840 | 0.267 s | 8.533 s |
+| 57600 | 5760 | 0.178 s | 5.689 s |
+| 115200 | 11520 | 0.089 s | 2.844 s |
+| 230400 | 23040 | 0.044 s | 1.422 s |
+| 460800 | 46080 | 0.022 s | 0.711 s |
+| 921600 | 92160 | 0.011 s | 0.356 s |
+
+Cover the worst supported standalone send in the CLI and MCP request budgets,
+including bounded mutation admission, dispatch and evidence settlement. Derive
+the hard maximum from the supported payload/rate limits so a client need not
+trust a potentially stale status read to set its transport timeout. Reject or
+expire a queued mutation before dispatch when its admission budget runs out.
+Interact's existing deadline includes TX. Reject a send before dispatch if its
+conservative wire time cannot fit in the remaining operation window. Bound an
+in-flight command by both its command budget and the remaining Interact time.
+The client transport deadline may include result or cleanup grace while the
+operation's evidence window and reconnect deadline retain their original bounds.
+The host command budget includes time waiting for the serial command slot. If
+that wait expires before dispatch, the in-flight command keeps its ownership.
+
+TX keeps the existing mutation lease and RX continues independently. Release
+while TX is active returns `operation_active`. Bound cancellation, shutdown and
+cleanup even at 300 baud. Timeout or disconnect after dispatch retains the
+known or unknown audited outcome. Never replay a send on reconnect, extend the
+reconnect or observation window by TX time, or route a late acknowledgement to
+another request.
+
+#### 7.2.4 Hardware and acquisition assessment
+
+The RP2350 PL011 UART uses `clk_peri` and a 16-bit integer, 6-bit fractional
+divider. At the pinned Zephyr 150 MHz peripheral clock, 300 requires a divisor
+of 31250 and 921600 requires approximately 10.173 before quantization. All listed
+rates fit, with less than 0.01% calculated divider error at that nominal clock.
+This calculation establishes silicon feasibility. Verify the generated clock,
+driver reconfiguration and physical timing on the release build through the
+board's translator and representative wiring.
+[RP2350 datasheet §12.1](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008373-DS-2-rp2350-datasheet.pdf?disposition=inline#page=962)
+· [Zephyr 4.4.2 RP2350 clock and UART definitions](https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/v4.4.2/dts/vendor/raspberrypi/rpi_pico/rp2350.dtsi)
+· [TXU0202 datasheet](https://www.ti.com/lit/ds/symlink/txu0202.pdf)
+
+At 300 baud a sparse RX byte can wait about 107 ms for the PL011's 32-bit idle
+receive interrupt. Idle and slow byte arrival must remain ordinary polling
+outcomes, including while a long send is in flight. At 921600 the 32-byte FIFO
+holds about 0.35 ms of continuous input and base64 alone requires at least
+122880 encoded bytes/s before NDJSON framing. Qualify IRQ and descriptor usage,
+USB drain and host persistence together. The table gives raw-byte capacity
+only. Per-chunk descriptors can fill earlier, and UART hardware overruns are
+outside the ring-loss observer's scope. A 500 ms full stall at 921600 produces
+about 46080 bytes, exceeding the empty ring by about 13312 bytes. Apply
+section 12.1's overflow accounting and keep its existing 460800 criteria.
+[RP2350 datasheet §12.1.6](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008373-DS-2-rp2350-datasheet.pdf?disposition=inline#page=970)
+
+#### 7.2.5 Implementation acceptance
+
+**Automated acceptance**
+
+1. Cover all 13 profile/CLI rates and the migration matrix in automated tests.
+   Reject invalid integers, unknown rates and invalid framing before open. Test
+   omitted, explicit and overridden settings, including an explicit 460800
+   migration pin. Verify independent USB CDC line coding and unchanged Basic
+   behavior. Update wire schemas, examples, host and firmware tests together.
+2. Exercise an idle and a busy cutover with old-rate RX and telemetry, a
+   same-read acknowledgement plus first new-rate frame, and failure before or
+   during cutover. Rejection, malformed or wrong-rate acknowledgement,
+   timeout, disconnect and failed cleanup must preserve the existing ownership
+   guarantees. Verify the exact applied rate on startup, USB reconnect and
+   release/reacquire, with a new segment and no timestamp/line stitching or TX
+   replay. Verify old-host 460800 after a negotiated epoch ends.
+3. Verify status, immutable digests, segment metadata and observation gaps
+   through reconnect, rollover and TOML edits. Read historical v0, v1 and v2
+   sessions, including v2 segments without `serial`. Verify rejected candidates
+   contribute no rate-dependent observations or published segment.
+4. Verify the firmware and host budgets for the longest supported send, the
+   CLI/MCP request deadlines, and Interact rejection before dispatch when its
+   bound cannot fit the payload. Exercise cancellation, release rejection,
+   shutdown and disconnect during a scripted slow send. Verify bounded cleanup,
+   no stale response or replay, and accurate TX outcome auditing.
+
+**Physical bench qualification**
+
+1. On the qualified board and release image, measure each nominal rate within
+   ±1% and verify exact binary RX/TX at every rate, including a 1024-byte send
+   and its final stop bit. At 300 baud verify sparse RX, a full-duplex maximum
+   send through CLI and MCP, and USB loss during a slow send. Verify safe
+   electrical cleanup and no stale bytes in the next epoch. Repeat a DTR-only
+   reconnect on the same USB device with a backlogged CDC endpoint and verify
+   that the new hello arrives first and only new-epoch evidence is admitted.
+2. Capture the first complete DUT boot marker after readiness and a controlled
+   reset at each rate. Re-run the existing 460800 campaign. At 921600 require a
+   15-second dense stream and 100/250 ms controlled stalls with exact data and
+   no loss on the qualified host, plus a 500 ms full stall and deliberate
+   overflow with exact retained-plus-reported-drop accounting and clean
+   recovery. Keep ring, hardware and host loss evidence distinct. Record UART
+   timing, sparse-RX latency, throughput, stall duration, buffer high-water
+   marks, firmware/fixture identities and raw evidence under
+   [hardware validation](../../hardware/validation/phase1_ring_buffer.md).
 
 ### 7.3 Wrong settings are still provenance
 
@@ -716,6 +913,10 @@ Phase 1 host-to-device command categories remain:
 - `set_control_state`;
 - `uart_send`.
 
+The [Enhanced UART settings extension](#72-enhanced-uart-settings)
+adds an epoch-scoped `configure_uart` command and a command-specific
+acknowledgement.
+
 Phase 1 device-to-host messages remain:
 
 - `hello`;
@@ -855,6 +1056,8 @@ Before starting authoritative RX, Device Core MUST:
 7. start exactly one background receive path.
 
 No client operation may use the connection before these steps complete.
+The [Enhanced UART settings extension](#72-enhanced-uart-settings)
+adds rate verification between `hello` validation and segment establishment.
 
 ### 13.4 Connection segments
 
@@ -1616,6 +1819,9 @@ requested for transmission.
 The final transformed TX payload MUST be 1..1024 bytes. Validate after explicit
 text transformation and before capability, policy, connection, operation-lock,
 or backend dispatch checks.
+
+See [section 7.2.3](#723-tx-execution-deadlines) for the Enhanced
+baud-dependent TX deadlines.
 
 ### 20.4 Auditing
 

@@ -1196,7 +1196,8 @@ class ContinuousEvidenceRecorder:
         if reject:
             raise RuntimeError("evidence recorder is closing")
 
-    def reconnect_selection_failed(self, reason: str) -> None:
+    def reconnect_rejected(self, reason: str) -> None:
+        """Record a definitive device selection or UART configuration failure."""
         self.reconnect_timed_out(reason=reason)
 
     def reconnect_timed_out(self, *, reason: str = "reconnect_timeout") -> None:
@@ -1232,11 +1233,16 @@ class ContinuousEvidenceRecorder:
                     failed = terminal
                 self._session_store.fail_session(
                     failed.handle,
-                    end_reason="reconnect_timeout",
+                    end_reason=(
+                        "backend_input_error" if reason == "uart_configuration_failed"
+                        else "reconnect_timeout"
+                    ),
                     error_code=reason,
-                    detail="backend reconnect deadline expired"
-                    if reason == "reconnect_timeout"
-                    else "backend USB selection is ambiguous",
+                    detail={
+                        "reconnect_timeout": "backend reconnect deadline expired",
+                        "ambiguous_device": "backend USB selection is ambiguous",
+                        "uart_configuration_failed": "replacement helper UART configuration failed",
+                    }[reason],
                 )
         except BaseException as exc:
             self._record_fatal(exc, end_reason="persistence_error")

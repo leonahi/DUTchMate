@@ -67,7 +67,7 @@ active_level = "low"
         assert profile.name == "fixture"
         assert profile.backend_mode == "enhanced"
         assert profile.current_serial_port == "/dev/ttyACM0"
-        assert profile.uart.baudrate == 460800
+        assert profile.uart.baudrate == 115200
         assert len(profile.digest_sha256) == 64
         return object()
 

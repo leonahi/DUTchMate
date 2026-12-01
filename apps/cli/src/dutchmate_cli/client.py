@@ -12,6 +12,9 @@ from dutchmate_core.evidence.tail import validate_evidence_query
 from dutchmate_core.operations import MonitorCondition
 from dutchmate_core.operations.monitor import validate_monitor_request
 from dutchmate_core.validation import (
+    MAX_ENHANCED_UART_COMMAND_TIMEOUT_S,
+    UART_ACTION_ADMISSION_TIMEOUT_S,
+    UART_ACTION_RESULT_GRACE_S,
     prepare_uart_tx_payload,
     validate_capture_duration,
     validate_gpio_configuration,
@@ -235,6 +238,7 @@ def _bounded_request(
     timeout_s: object | None,
     service_url: str,
     transport: httpx.BaseTransport | None,
+    request_grace_s: float = CAPTURE_TIMEOUT_GRACE_SECONDS,
 ) -> dict[str, object]:
     if until is not None and not isinstance(until, str):
         raise ValueError("Completion condition must be a string")
@@ -260,7 +264,7 @@ def _bounded_request(
         service_url=service_url,
         transport=transport,
         json=payload,
-        timeout_s=max(DEFAULT_TIMEOUT_SECONDS, bound_s + CAPTURE_TIMEOUT_GRACE_SECONDS),
+        timeout_s=max(DEFAULT_TIMEOUT_SECONDS, bound_s + request_grace_s),
     )
     return _response_payload(response, description="bounded operation response")
 
@@ -317,6 +321,10 @@ def send_uart_command(
         service_url=service_url,
         transport=transport,
         json=payload,
+        timeout_s=(
+            UART_ACTION_ADMISSION_TIMEOUT_S + MAX_ENHANCED_UART_COMMAND_TIMEOUT_S
+            + UART_ACTION_RESULT_GRACE_S
+        ),
     )
     return _response_payload(response, description="UART-send response")
 
@@ -343,6 +351,7 @@ def interact_uart(
         timeout_s=timeout_s,
         service_url=service_url,
         transport=transport,
+        request_grace_s=UART_ACTION_ADMISSION_TIMEOUT_S + UART_ACTION_RESULT_GRACE_S,
     )
 
 

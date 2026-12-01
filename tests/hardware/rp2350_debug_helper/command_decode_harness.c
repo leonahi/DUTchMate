@@ -256,6 +256,30 @@ static void test_invalid_api_arguments(void)
 	assert(dmh_command_decode(frame, sizeof(frame) - 1U, &command, NULL) == -EINVAL);
 }
 
+static void test_uart_baudrates(void)
+{
+	const unsigned int rates[] = {
+		300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600,
+		115200, 230400, 460800, 921600,
+	};
+	struct dmh_command command;
+	char frame[80];
+
+	for (size_t index = 0; index < sizeof(rates) / sizeof(rates[0]); index++) {
+		snprintf(frame, sizeof(frame), "{\"cmd\":\"configure_uart\",\"baudrate\":%u}", rates[index]);
+		decode_ok(frame, &command);
+		assert(command.kind == DMH_COMMAND_CONFIGURE_UART);
+		assert(command.value.baudrate == rates[index]);
+	}
+	assert(dmh_uart_tx_timeout_us(300, 1024) == 34579000U);
+	assert(dmh_uart_tx_timeout_us(921600, 1024) == 112000U);
+	assert(dmh_uart_tx_timeout_us(460800, 1024) == 100000U);
+	expect_failure("{\"cmd\":\"configure_uart\",\"baudrate\":14400}",
+		       DMH_COMMAND_DECODE_INVALID_ARGUMENT);
+	expect_failure("{\"cmd\":\"configure_uart\",\"baudrate\":true}",
+		       DMH_COMMAND_DECODE_INVALID_ARGUMENT);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 2) {
@@ -267,6 +291,8 @@ int main(int argc, char **argv)
 		test_control_action_commands();
 	} else if (strcmp(argv[1], "uart") == 0) {
 		test_uart_send_commands();
+	} else if (strcmp(argv[1], "baudrate") == 0) {
+		test_uart_baudrates();
 	} else if (strcmp(argv[1], "invalid-command") == 0) {
 		test_invalid_command_envelopes();
 	} else if (strcmp(argv[1], "invalid-control") == 0) {

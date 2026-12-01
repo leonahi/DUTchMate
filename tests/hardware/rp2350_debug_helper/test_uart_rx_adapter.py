@@ -48,6 +48,7 @@ def _build_harness(tmp_path: Path) -> Path:
     [
         "line-error-recovers",
         "driver-error-is-fatal",
+        "cutover-restores-legacy",
     ],
 )
 def test_uart_rx_adapter_error_policy(tmp_path: Path, scenario: str) -> None:

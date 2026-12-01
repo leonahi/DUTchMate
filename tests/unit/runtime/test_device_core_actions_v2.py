@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from runtime_test_support import FakeDeviceControl
+from runtime_test_support import FakeDeviceControl, FakeMonotonicClock
 from test_device_core_monitor import ControlledSource, _snapshot
 
 from dutchmate_core.backends import BackendUartSendResult, UartReceiveEvent
@@ -37,7 +37,7 @@ class Sender:
         self.on_send = lambda: None
         self.device_timestamp_us = 10
 
-    def send_uart(self, data: bytes) -> BackendUartSendResult:
+    def send_uart(self, data: bytes, **_options: object) -> BackendUartSendResult:
         self.calls.append(data)
         self.on_send()
         return BackendUartSendResult(
@@ -45,7 +45,7 @@ class Sender:
         )
 
 
-def setup_runtime(tmp_path: Path, *, tx_enabled=True, mode="enhanced"):
+def setup_runtime(tmp_path: Path, *, tx_enabled=True, mode="enhanced", capture_clock=None):
     source = ControlledSource()
     profile = resolve_dut_profile(
         DutProfileConfig(
@@ -110,6 +110,7 @@ def setup_runtime(tmp_path: Path, *, tx_enabled=True, mode="enhanced"):
         session_store=store,
         profile=profile,
         evidence_recorder=recorder,
+        capture_clock=capture_clock,
     )
     runtime.record_backend_connection(snapshot.info)
     return runtime, recorder, store, source, sender, control
@@ -252,7 +253,9 @@ def test_service_byte_payload_interact_and_reset_contracts(tmp_path):
 
     from dutchmate_service.app import create_app
 
-    runtime, recorder, _, _, _, _ = setup_runtime(tmp_path)
+    clock = FakeMonotonicClock()
+    runtime, recorder, _, _, sender, _ = setup_runtime(tmp_path, capture_clock=clock)
+    window_s = 0.01
     client = TestClient(create_app(runtime))
     try:
         response = client.post("/dut/uart/send", json={"data_b64": "AP8="})
@@ -265,13 +268,14 @@ def test_service_byte_payload_interact_and_reset_contracts(tmp_path):
             {"cmd": "go", "append_newline": True},
         ]:
             assert client.post("/dut/uart/send", json=invalid).status_code == 400
+        sender.on_send = lambda: clock.advance(window_s)
         response = client.post(
             "/dut/interact",
             json={
                 "text": "go",
                 "line_ending": "none",
                 "conditions": [{"pattern": "NEVER"}],
-                "timeout_s": 0.01,
+                "timeout_s": window_s,
             },
         )
         assert response.status_code == 200
@@ -455,15 +459,18 @@ def test_interact_shutdown_cancels_and_releases_lease(tmp_path):
 def test_interact_deadline_during_disconnect_is_disconnected(tmp_path):
     from dutchmate_core.backends import BackendDisconnectedError
 
-    runtime, recorder, _, source, sender, _ = setup_runtime(tmp_path)
+    clock = FakeMonotonicClock()
+    runtime, recorder, _, source, sender, _ = setup_runtime(tmp_path, capture_clock=clock)
+    window_s = 0.05
 
     def disconnect():
         source.publish(BackendDisconnectedError("link lost"))
         assert recorder.wait_for_disconnect(timeout_s=1)
+        clock.advance(window_s)
 
     sender.on_send = disconnect
     try:
-        result = runtime.interact(data_b64="eA==", duration_s=0.05)
+        result = runtime.interact(data_b64="eA==", duration_s=window_s)
         assert result.outcome == "disconnected"
     finally:
         runtime.close()
@@ -710,11 +717,16 @@ def test_control_result_persistence_failure_preserves_unknown_attempt(tmp_path, 
 
 @pytest.mark.parametrize("mode", ["basic", "enhanced"])
 def test_interact_duration_timeout_and_later_ambient_fault_use_one_recorder(tmp_path, mode):
-    runtime, recorder, _, source, sender, _ = setup_runtime(tmp_path, mode=mode)
+    clock = FakeMonotonicClock()
+    runtime, recorder, _, source, sender, _ = setup_runtime(
+        tmp_path, mode=mode, capture_clock=clock,
+    )
+    window_s = 0.01
+    sender.on_send = lambda: clock.advance(window_s)
     try:
-        duration = runtime.interact(data_b64="eA==", duration_s=0.01)
+        duration = runtime.interact(data_b64="eA==", duration_s=window_s)
         timeout = runtime.interact(
-            data_b64="eA==", conditions=(MonitorCondition("NEVER"),), timeout_s=0.01
+            data_b64="eA==", conditions=(MonitorCondition("NEVER"),), timeout_s=window_s
         )
         assert duration.outcome == "elapsed"
         assert timeout.outcome == "timeout"
