@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from runtime_test_support import FakeDeviceControl
+from runtime_test_support import FakeDeviceControl, FakeMonotonicClock
 from test_device_core_monitor import ControlledSource, _snapshot
 
 from dutchmate_core.backends import BackendUartSendResult, UartReceiveEvent
@@ -45,7 +45,7 @@ class Sender:
         )
 
 
-def setup_runtime(tmp_path: Path, *, tx_enabled=True, mode="enhanced"):
+def setup_runtime(tmp_path: Path, *, tx_enabled=True, mode="enhanced", capture_clock=None):
     source = ControlledSource()
     profile = resolve_dut_profile(
         DutProfileConfig(
@@ -110,6 +110,7 @@ def setup_runtime(tmp_path: Path, *, tx_enabled=True, mode="enhanced"):
         session_store=store,
         profile=profile,
         evidence_recorder=recorder,
+        capture_clock=capture_clock,
     )
     runtime.record_backend_connection(snapshot.info)
     return runtime, recorder, store, source, sender, control
@@ -710,11 +711,16 @@ def test_control_result_persistence_failure_preserves_unknown_attempt(tmp_path, 
 
 @pytest.mark.parametrize("mode", ["basic", "enhanced"])
 def test_interact_duration_timeout_and_later_ambient_fault_use_one_recorder(tmp_path, mode):
-    runtime, recorder, _, source, sender, _ = setup_runtime(tmp_path, mode=mode)
+    clock = FakeMonotonicClock()
+    runtime, recorder, _, source, sender, _ = setup_runtime(
+        tmp_path, mode=mode, capture_clock=clock,
+    )
+    window_s = 0.01
+    sender.on_send = lambda: clock.advance(window_s)
     try:
-        duration = runtime.interact(data_b64="eA==", duration_s=0.01)
+        duration = runtime.interact(data_b64="eA==", duration_s=window_s)
         timeout = runtime.interact(
-            data_b64="eA==", conditions=(MonitorCondition("NEVER"),), timeout_s=0.01
+            data_b64="eA==", conditions=(MonitorCondition("NEVER"),), timeout_s=window_s
         )
         assert duration.outcome == "elapsed"
         assert timeout.outcome == "timeout"
