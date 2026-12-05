@@ -16,6 +16,7 @@ enum dmh_command_kind {
 	DMH_COMMAND_UART_SEND,
 	DMH_COMMAND_CONFIGURE_POWER_SENSE,
 	DMH_COMMAND_CONFIGURE_UART,
+	DMH_COMMAND_ENABLE_UART_BATCH,
 };
 
 enum dmh_command_decode_failure {

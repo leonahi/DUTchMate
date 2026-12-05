@@ -14,6 +14,13 @@ static const struct device *cdc;
 static struct dmh_cdc_tx tx;
 static struct k_spinlock tx_lock;
 static atomic_t initialized;
+K_SEM_DEFINE(cdc_tx_completed, 0, 1);
+
+void dutchmate_cdc_tx_wait_completion(void)
+{
+	/* A timed wake still checks DTR and the no-progress deadline. */
+	(void)k_sem_take(&cdc_tx_completed, K_MSEC(1));
+}
 
 static int write_bytes(void *context, const uint8_t *data, size_t length)
 {
@@ -38,6 +45,7 @@ static void cdc_callback(
 
 	ARG_UNUSED(user_data);
 	key = k_spin_lock(&tx_lock);
+	bool was_pending = tx.state == DMH_CDC_TX_PENDING;
 	if (device != cdc || uart_irq_update(device) <= 0) {
 		dmh_cdc_tx_driver_fault(&tx);
 	} else {
@@ -55,7 +63,11 @@ static void cdc_callback(
 			}
 		}
 	}
+	bool wake_owner = was_pending && tx.state != DMH_CDC_TX_PENDING;
 	k_spin_unlock(&tx_lock, key);
+	if (wake_owner) {
+		k_sem_give(&cdc_tx_completed);
+	}
 }
 
 int dutchmate_cdc_tx_initialize(const struct device *cdc_device)
@@ -104,6 +116,7 @@ enum dmh_cdc_tx_result dutchmate_cdc_tx_start(
 	);
 	k_spin_unlock(&tx_lock, key);
 	if (result == DMH_CDC_TX_PENDING) {
+		k_sem_reset(&cdc_tx_completed);
 		uart_irq_tx_enable(cdc);
 	}
 	return result;

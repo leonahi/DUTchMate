@@ -75,6 +75,10 @@ int dmh_uart_rx_ring_push(
  * Stage at most one timestamp descriptor, removing only copied bytes.
  * Returns -EAGAIN when an earlier overflow observation must be claimed first.
  */
+bool dmh_uart_rx_ring_extend_callback(
+	struct dmh_uart_rx_ring *ring, const uint8_t *data,
+	size_t length, size_t max_descriptor_bytes
+);
 int dmh_uart_rx_ring_take(
 	struct dmh_uart_rx_ring *ring,
 	uint8_t *output,
@@ -113,5 +117,10 @@ bool dmh_uart_rx_ring_peek_observation(
 	uint64_t *observation_sequence
 );
 void dmh_uart_rx_ring_discard_retained(struct dmh_uart_rx_ring *ring);
+
+bool dmh_uart_rx_ring_peek_chunk(
+	const struct dmh_uart_rx_ring *ring, bool limited, uint64_t limit,
+	struct dmh_uart_rx_chunk *chunk
+);
 
 #endif

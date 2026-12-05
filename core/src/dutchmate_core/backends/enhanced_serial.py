@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import math
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
+from dataclasses import replace
 from typing import Protocol
 
 from dutchmate_core.backends.contracts import (
@@ -24,6 +26,7 @@ from dutchmate_core.backends.enhanced import (
     normalize_enhanced_message,
 )
 from dutchmate_core.device_connection.commands import (
+    ENABLE_UART_BATCH_FRAME,
     ConfigurePowerSenseCommand,
     ConfigureUartCommand,
 )
@@ -33,6 +36,7 @@ from dutchmate_core.device_connection.messages import (
     CommandSuccessMessage,
     DutVioMessage,
     HelloMessage,
+    UartBatchMessage,
 )
 from dutchmate_core.device_connection.parser import DeviceMessage
 from dutchmate_core.device_connection.stream import NdjsonStreamParser
@@ -96,6 +100,9 @@ class AsyncEnhancedSerialAdapter:
         )
         self._uart_ready = self._uart_configuration is None
         self._uart_cutover_us: int | None = None
+        self._uart_batch_negotiated = baudrate != 921600
+        self._uart_batch_enabled = False
+        self._pending_uart_batch = False
         self._power_sense_enabled = False
         self._pending_sense_enabled: bool | None = None
         self._pending_uart_baudrate: int | None = None
@@ -106,7 +113,7 @@ class AsyncEnhancedSerialAdapter:
         self._parser = parser or NdjsonStreamParser()
         self._read_size = read_size
         self._events: asyncio.Queue[BackendEvent] = asyncio.Queue(event_queue_capacity)
-        self._event_awaiting_admission: BackendEvent | None = None
+        self._events_awaiting_admission: deque[BackendEvent] = deque()
         self._start_lock = asyncio.Lock()
         self._command_lock = asyncio.Lock()
         self._close_lock = asyncio.Lock()
@@ -146,7 +153,7 @@ class AsyncEnhancedSerialAdapter:
     async def start(self, timeout_s: float) -> BackendInfo:
         """Start the sole reader and verify the requested DUT UART rate."""
         async with self._start_lock:
-            info = await self._start_hello(timeout_s)
+            await self._start_hello(timeout_s)
             configuration = self._uart_configuration
             if configuration is not None and not self._uart_ready:
                 response = await self._request(
@@ -165,7 +172,13 @@ class AsyncEnhancedSerialAdapter:
                     await self._terminate(error)
                     raise error
                 self._raise_if_terminal()
-            return info
+            if not self._uart_batch_negotiated:
+                await self._request(ENABLE_UART_BATCH_FRAME, timeout_s, uart_batch=True)
+                self._raise_if_terminal()
+            self._info = replace(
+                self.info, uart_capture_format="uart_batch" if self._uart_batch_enabled else "uart"
+            )
+            return self._info
 
     async def _start_hello(self, timeout_s: float) -> BackendInfo:
         _validate_timeout(timeout_s, field="Enhanced hello timeout")
@@ -237,8 +250,8 @@ class AsyncEnhancedSerialAdapter:
                         backend_input_error_from_protocol(self._parser.terminal_error)
                     )
                     return
-                if not self._uart_ready:
-                    # A stream of pre-cutover frames must not starve the opener.
+                if not self._uart_ready or not self._uart_batch_negotiated:
+                    # Acquisition traffic must leave time for the startup requests.
                     await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise
@@ -255,7 +268,6 @@ class AsyncEnhancedSerialAdapter:
         self, messages: list[DeviceMessage], *, received_at_monotonic: float
     ) -> None:
         info = self._info
-        segment = self._segment
         received_hello = False
         if info is None:
             validated_info = self._validated_initial_info(messages)
@@ -284,34 +296,16 @@ class AsyncEnhancedSerialAdapter:
                     )
                 )
                 return
-            timestamp_us = enhanced_message_timestamp_us(message)
-            if timestamp_us is not None:
-                if not self._uart_ready:
-                    continue
-                if self._uart_cutover_us is not None and timestamp_us < self._uart_cutover_us:
-                    self._set_terminal(BackendInputError(
-                        "Enhanced event timestamp precedes the UART configuration cutover",
-                        operation="configure_uart", backend_mode="enhanced",
-                    ))
-                    return
-                if segment is None:
-                    segment = enhanced_segment_context(
-                        self._segment_id,
-                        timestamp_us,
+            if isinstance(message, UartBatchMessage):
+                if not self._uart_batch_enabled:
+                    raise BackendInputError(
+                        "Enhanced UART batch arrived before opt-in", backend_mode="enhanced"
                     )
-                    self._segment = segment
-                    self._segment_ready.set()
-                event = normalize_enhanced_message(
-                    message,
-                    segment_id=self._segment_id,
-                    source_origin_us=segment.timestamp.source_origin_us,
-                    received_at_monotonic=received_at_monotonic,
-                )
-                assert event is not None
-                self._segment = segment
-                self._event_awaiting_admission = event
-                await self._events.put(event)
-                self._event_awaiting_admission = None
+                await self._admit_observations(message.chunks, received_at_monotonic)
+                continue
+            if enhanced_message_timestamp_us(message) is not None:
+                if self._uart_ready:
+                    await self._admit_observations((message,), received_at_monotonic)
                 continue
             if self._info is not None and isinstance(
                 message,
@@ -328,7 +322,27 @@ class AsyncEnhancedSerialAdapter:
                         )
                     )
                     break
+                if self._pending_uart_batch:
+                    if isinstance(message, CommandErrorMessage):
+                        if message.error != "invalid_command":
+                            raise BackendInputError(
+                                f"Debug Helper rejected UART batch opt-in: {message.detail}",
+                                operation="enable_uart_batch", backend_mode="enhanced",
+                            )
+                    elif not message.uart_batch:
+                        raise BackendInputError(
+                            "Enhanced UART batch acknowledgement does not match request",
+                            operation="enable_uart_batch", backend_mode="enhanced",
+                        )
+                    else:
+                        self._uart_batch_enabled = True
+                    self._uart_batch_negotiated = True
                 if isinstance(message, CommandSuccessMessage):
+                    if message.uart_batch and not self._pending_uart_batch:
+                        raise BackendInputError(
+                            "Enhanced UART batch acknowledgement has no matching request",
+                            operation="enable_uart_batch", backend_mode="enhanced",
+                        )
                     requested = self._pending_uart_baudrate
                     if message.baudrate != requested or (
                         requested is not None and message.timestamp_us is None
@@ -364,13 +378,53 @@ class AsyncEnhancedSerialAdapter:
                 )
             )
             break
-        self._info = info
-        self._segment = segment
+        if self._info is None:
+            self._info = info
         parser_error = self._parser.terminal_error
         if parser_error is not None:
             self._set_terminal(backend_input_error_from_protocol(parser_error))
         elif received_hello and self._terminal_error is None:
             self._complete_hello_waiter()
+
+    async def _admit_observations(
+        self, messages: tuple[DeviceMessage, ...], received_at_monotonic: float,
+    ) -> None:
+        timestamp = enhanced_message_timestamp_us(messages[0])
+        assert timestamp is not None
+        if self._uart_cutover_us is not None and timestamp < self._uart_cutover_us:
+            raise BackendInputError(
+                "Enhanced event timestamp precedes the UART configuration cutover",
+                operation="configure_uart", backend_mode="enhanced",
+            )
+        segment = self._segment or enhanced_segment_context(self._segment_id, timestamp)
+        events = [
+            normalize_enhanced_message(
+                message,
+                segment_id=self._segment_id,
+                source_origin_us=segment.timestamp.source_origin_us,
+                received_at_monotonic=received_at_monotonic,
+            )
+            for message in messages
+        ]
+        self._segment = segment
+        self._segment_ready.set()
+        for event in events:
+            assert event is not None
+            self._events_awaiting_admission.append(event)
+        while self._events_awaiting_admission:
+            event = self._events_awaiting_admission[0]
+            if not self._uart_batch_negotiated:
+                # The owner cannot consume evidence until the reply completes startup.
+                try:
+                    self._events.put_nowait(event)
+                except asyncio.QueueFull as exc:
+                    raise BackendInputError(
+                        "Enhanced evidence queue filled during UART batch negotiation",
+                        operation="enable_uart_batch", backend_mode="enhanced",
+                    ) from exc
+            else:
+                await self._events.put(event)
+            self._events_awaiting_admission.popleft()
 
     def _validated_initial_info(
         self,
@@ -437,7 +491,7 @@ class AsyncEnhancedSerialAdapter:
 
     async def _request(
         self, command: bytes, timeout_s: float, *, sense_enabled: bool | None = None,
-        uart_baudrate: int | None = None,
+        uart_baudrate: int | None = None, uart_batch: bool = False,
     ) -> DeviceMessage:
         validate_host_command_frame(command)
         _validate_timeout(timeout_s, field="Enhanced command timeout")
@@ -450,6 +504,7 @@ class AsyncEnhancedSerialAdapter:
             self._pending_response = response
             self._pending_sense_enabled = sense_enabled
             self._pending_uart_baudrate = uart_baudrate
+            self._pending_uart_batch = uart_batch
             try:
                 write_task = asyncio.create_task(
                     self._writer.write_frame(command),
@@ -497,6 +552,7 @@ class AsyncEnhancedSerialAdapter:
                     self._pending_response = None
                     self._pending_sense_enabled = None
                     self._pending_uart_baudrate = None
+                    self._pending_uart_batch = False
 
     def _complete_hello_waiter(self) -> None:
         info = self._info
@@ -586,10 +642,8 @@ class AsyncEnhancedSerialAdapter:
         drained: list[BackendEvent] = []
         while not self._events.empty():
             drained.append(self._events.get_nowait())
-        awaiting_admission = self._event_awaiting_admission
-        if awaiting_admission is not None:
-            drained.append(awaiting_admission)
-            self._event_awaiting_admission = None
+        drained.extend(self._events_awaiting_admission)
+        self._events_awaiting_admission.clear()
         return tuple(drained)
 
     def _set_terminal(

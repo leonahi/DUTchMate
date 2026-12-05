@@ -480,6 +480,7 @@ async def test_factory_returns_started_adapter_and_writes_on_stream_serial() -> 
         device="dutchmate-rp2350",
         firmware="0.1.0",
         capabilities=frozenset({"uart_receive"}),
+        uart_capture_format="uart",
     )
     assert stream_writer.transport.extra_info_names == ["serial"]
     assert stream_writer.stream_write_calls == []

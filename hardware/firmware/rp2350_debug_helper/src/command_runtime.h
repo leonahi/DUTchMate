@@ -1,6 +1,8 @@
 #ifndef DUTCHMATE_COMMAND_RUNTIME_H
 #define DUTCHMATE_COMMAND_RUNTIME_H
 
+#include "command_decode.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -20,8 +22,8 @@ bool dutchmate_command_runtime_take_response(
 	size_t *response_length
 );
 void dutchmate_command_runtime_response_sent(void);
-bool dutchmate_command_runtime_take_uart_configuration(uint32_t *baudrate);
-void dutchmate_command_runtime_uart_configured(void);
+enum dmh_command_kind dutchmate_command_runtime_take_uart_command(uint32_t *baudrate);
+void dutchmate_command_runtime_uart_command_completed(void);
 bool dutchmate_command_runtime_take_sense_configuration(bool *enabled);
 
 #endif

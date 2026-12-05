@@ -60,3 +60,42 @@ def test_schema_accepts_phase1_enhanced_capability(capability: str) -> None:
 def test_schema_rejects_legacy_uart_capture_capability() -> None:
     with pytest.raises(ValidationError):
         _validator().validate(_hello("uart_capture"))
+
+
+def _batch() -> dict[str, object]:
+    return json.loads((EXAMPLES_PATH / "uart_batch_event.json").read_bytes())
+
+
+@pytest.mark.parametrize("changes", [
+    {"chunks": [[False, 1], [4, 2]]},
+    {"chunks": [[1, 1], [4, 2]]},
+    {"chunks": [[0, 1], [501, 2]]},
+    {"chunks": [[0, 1], [4, 1], [3, 1]]},
+    {"chunks": [[0, 1], [4, 0]]},
+    {"chunks": [[0, 1], [4, 1]]},
+    {"chunks": [[0, 1]]},
+    {"chunks": [[0, 1]] * 17},
+    {"timestamp_us": (1 << 64) - 1},
+    {"channel": 256},
+    {"data_b64": "!!!"},
+    {"extra": True},
+])
+def test_parser_rejects_invalid_uart_batches(changes: dict[str, object]) -> None:
+    from dutchmate_core.device_connection.errors import ProtocolValidationError
+    from dutchmate_core.device_connection.parser import parse_device_message
+
+    with pytest.raises(ProtocolValidationError):
+        parse_device_message(json.dumps(_batch() | changes))
+
+
+def test_uart_batch_frame_bound_counts_actual_wire_bytes() -> None:
+    from dutchmate_core.device_connection.errors import ProtocolValidationError
+    from dutchmate_core.device_connection.messages import UartBatchMessage
+    from dutchmate_core.device_connection.stream import NdjsonStreamParser
+
+    data = json.dumps(_batch()).encode()
+    full = b"{" + b" " * (256 - len(data) - 2) + data[1:] + b"\r\n"
+    assert len(full) == 256
+    assert isinstance(NdjsonStreamParser().feed(full)[0], UartBatchMessage)
+    with pytest.raises(ProtocolValidationError):
+        NdjsonStreamParser().feed(b"{ " + full[1:])

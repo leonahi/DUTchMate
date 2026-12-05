@@ -23,6 +23,84 @@
   },
   "oneOf": [
     {
+      "title": "UART Batch Acknowledgement",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "uart_batch",
+        "timestamp_us"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "uart_batch": {
+          "const": true
+        },
+        "timestamp_us": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      }
+    },
+    {
+      "title": "UART Batch Event",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "channel",
+        "timestamp_us",
+        "chunks",
+        "data_b64"
+      ],
+      "properties": {
+        "type": {
+          "const": "uart_batch"
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "timestamp_us": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "chunks": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 128
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2,
+            "items": false
+          }
+        },
+        "data_b64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "$comment": "Only after opt-in. Runtime enforces 256 bytes including LF, 1..128 decoded bytes, zero first offset, nondecreasing offsets with no uint64 overflow, and exact descriptor length sum."
+    },
+    {
       "title": "Hello Message",
       "type": "object",
       "additionalProperties": false,

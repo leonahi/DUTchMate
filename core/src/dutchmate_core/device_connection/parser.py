@@ -25,6 +25,7 @@ from dutchmate_core.device_connection.messages import (
     CommandSuccessMessage,
     DutVioMessage,
     HelloMessage,
+    UartBatchMessage,
     UartMessage,
 )
 from dutchmate_core.validation import ENHANCED_UART_BAUDRATES
@@ -32,6 +33,7 @@ from dutchmate_core.validation import ENHANCED_UART_BAUDRATES
 DeviceMessage = (
     HelloMessage
     | UartMessage
+    | UartBatchMessage
     | BufferOverflowMessage
     | BufferStatusMessage
     | CommandSuccessMessage
@@ -41,6 +43,7 @@ DeviceMessage = (
 
 _HELLO_KEYS = {"type", "v", "firmware", "device", "capabilities"}
 _UART_KEYS = {"type", "channel", "timestamp_us", "data_b64"}
+_UART_BATCH_KEYS = _UART_KEYS | {"chunks"}
 _BUFFER_OVERFLOW_KEYS = {"type", "channel", "timestamp_us", "dropped_bytes"}
 _BUFFER_STATUS_KEYS = {
     "type",
@@ -51,11 +54,14 @@ _BUFFER_STATUS_KEYS = {
     "dropped_bytes_total",
     "overflow_events",
 }
-_COMMAND_SUCCESS_KEYS = {"ok", "timestamp_us", "bytes_accepted", "baudrate"}
+_COMMAND_SUCCESS_KEYS = {"ok", "timestamp_us", "bytes_accepted", "baudrate", "uart_batch"}
 _COMMAND_ERROR_KEYS = {"ok", "error", "detail"}
 _MAX_HELLO_IDENTITY_BYTES = 64
 _MAX_COMMAND_ERROR_DETAIL_BYTES = 256
 _MAX_UART_PAYLOAD_BYTES = 32768
+_MAX_UART_BATCH_FRAME_BYTES = 256
+_MAX_UART_BATCH_PAYLOAD_BYTES = 128
+_MAX_TIMESTAMP_US = (1 << 64) - 1
 
 
 def parse_device_message(line: str | bytes) -> DeviceMessage:
@@ -76,6 +82,8 @@ def parse_device_message(line: str | bytes) -> DeviceMessage:
         return _parse_hello(payload)
     if message_type == "uart":
         return _parse_uart(payload)
+    if message_type == "uart_batch":
+        return _parse_uart_batch(payload, line)
     if message_type == "buffer_overflow":
         return _parse_buffer_overflow(payload)
     if message_type == "buffer_status":
@@ -250,6 +258,59 @@ def _parse_uart(payload: dict[str, Any]) -> UartMessage:
     )
 
 
+def _parse_uart_batch(payload: dict[str, Any], line: str | bytes) -> UartBatchMessage:
+    if isinstance(line, str):
+        try:
+            line = line.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ProtocolValidationError("UART batch is not valid Unicode") from exc
+    # The stream passes the original line, including its optional CR.
+    frame_bytes = len(line) + (not line.endswith(b"\n"))
+    if frame_bytes > _MAX_UART_BATCH_FRAME_BYTES or set(payload) != _UART_BATCH_KEYS:
+        raise ProtocolValidationError("Invalid UART batch frame or frame size")
+
+    channel = _required_non_negative_int(payload, "channel", "UART batch")
+    timestamp = _required_non_negative_int(payload, "timestamp_us", "UART batch")
+    entries = payload["chunks"]
+    encoded = payload["data_b64"]
+    if channel > 255 or timestamp > _MAX_TIMESTAMP_US:
+        raise ProtocolValidationError("UART batch channel or timestamp is out of bounds")
+    if not isinstance(entries, list) or not 2 <= len(entries) <= 16:
+        raise ProtocolValidationError("UART batch must contain 2..16 chunks")
+    if not isinstance(encoded, str):
+        raise ProtocolValidationError("UART batch data must be base64")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ProtocolValidationError("UART batch data is not valid base64") from exc
+    if not 1 <= len(data) <= _MAX_UART_BATCH_PAYLOAD_BYTES:
+        raise ProtocolValidationError("UART batch payload must contain 1..128 bytes")
+
+    chunks: list[UartMessage] = []
+    position = 0
+    previous_offset = 0
+    for entry in entries:
+        if not isinstance(entry, list) or len(entry) != 2 or not all(map(_is_int, entry)):
+            raise ProtocolValidationError("Invalid UART batch chunk descriptor")
+        offset, length = entry
+        if (
+            (not chunks and offset != 0)
+            or not previous_offset <= offset <= 500
+            or timestamp + offset > _MAX_TIMESTAMP_US
+            or not 1 <= length <= len(data) - position
+        ):
+            raise ProtocolValidationError("Invalid UART batch chunk offset or length")
+        chunk = data[position:position + length]
+        chunks.append(UartMessage(channel, timestamp + offset, chunk, chunk.decode(
+            "utf-8", errors="replace"
+        )))
+        position += length
+        previous_offset = offset
+    if position != len(data):
+        raise ProtocolValidationError("UART batch descriptors must cover the entire payload")
+    return UartBatchMessage(tuple(chunks))
+
+
 def _parse_buffer_overflow(payload: dict[str, Any]) -> BufferOverflowMessage:
     extra_keys = set(payload) - _BUFFER_OVERFLOW_KEYS
     if extra_keys:
@@ -361,10 +422,20 @@ def _parse_command_success(payload: dict[str, Any]) -> CommandSuccessMessage:
         raise ProtocolValidationError(
             "Command success 'bytes_accepted' must not exceed 1024"
         )
+    uart_batch = "uart_batch" in payload
+    if uart_batch and (
+        payload["uart_batch"] is not True
+        or timestamp_us is None
+        or timestamp_us > _MAX_TIMESTAMP_US
+        or baudrate is not None
+        or bytes_accepted is not None
+    ):
+        raise ProtocolValidationError("Invalid UART batch acknowledgement")
     return CommandSuccessMessage(
         timestamp_us=timestamp_us,
         bytes_accepted=bytes_accepted,
         baudrate=baudrate,
+        uart_batch=uart_batch,
     )
 
 

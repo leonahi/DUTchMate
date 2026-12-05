@@ -7,6 +7,7 @@
 
 int dutchmate_uart_rx_initialize(void);
 int dutchmate_uart_rx_start(void);
+void dutchmate_uart_rx_enable_batching(void);
 int dutchmate_uart_rx_configure(uint32_t baudrate, uint64_t *cutover_us);
 void dutchmate_uart_rx_stop(void);
 bool dutchmate_uart_rx_faulted(void);
@@ -22,6 +23,10 @@ int dutchmate_uart_rx_take_before(
 void dutchmate_uart_rx_snapshot_observation(
 	struct dmh_uart_rx_snapshot *snapshot,
 	uint64_t *observation_sequence
+);
+
+bool dutchmate_uart_rx_peek_chunk(
+	bool limited, uint64_t limit, struct dmh_uart_rx_chunk *chunk
 );
 
 #endif

@@ -21,6 +21,9 @@ def format_status(payload: Mapping[str, object]) -> str:
             f"({_display(applied_uart.get('configuration_source'))})"
         )
         uart_lines = [f"Profile UART: {configured_uart}", f"Applied UART: {applied}"]
+    wire_format = payload.get("uart_capture_format")
+    if wire_format in ("uart", "uart_batch"):
+        uart_lines.append(f"UART capture format: {wire_format}")
     lines = [
         "Service: running",
         f"Backend: {_display(payload.get('backend_mode'))}",

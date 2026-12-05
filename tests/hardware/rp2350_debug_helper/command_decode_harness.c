@@ -280,10 +280,23 @@ static void test_uart_baudrates(void)
 		       DMH_COMMAND_DECODE_INVALID_ARGUMENT);
 }
 
+static void test_uart_batch(void)
+{
+	struct dmh_command command;
+	decode_ok("{\"cmd\":\"enable_uart_batch\"}", &command);
+	assert(command.kind == DMH_COMMAND_ENABLE_UART_BATCH);
+	expect_failure("{\"cmd\":\"enable_uart_batch\",\"baudrate\":921600}",
+		       DMH_COMMAND_DECODE_INVALID_ARGUMENT);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 2) {
 		return EXIT_FAILURE;
+	}
+	if (strcmp(argv[1], "uart-batch") == 0) {
+		test_uart_batch();
+		return EXIT_SUCCESS;
 	}
 	if (strcmp(argv[1], "configure") == 0) {
 		test_configure_commands();
