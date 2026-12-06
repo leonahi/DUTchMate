@@ -33,6 +33,12 @@ states, and exposes its initial USB CDC identity:
   before sending the acknowledgement, then drains new-rate observations;
 - one RP2350 64-bit microsecond timer value is sampled for every UART RX
   interrupt callback, and all bytes drained by that callback retain it;
+- at 921600 baud the host may opt into compact UART batches after the baud
+  acknowledgement. The USB owner completes the opt-in acknowledgement first.
+  Subsequent reads within one RX callback can share an observation because
+  they already share that callback's timestamp. The owner groups adjacent
+  observations without waiting for more data or crossing telemetry or loss
+  markers. DTR loss resets the opt-in;
 - UART RX and its bidirectional translator start only after the connection
   epoch's `hello`; DTR loss or a UART driver API fault stops RX, disables the
   translator, and discards retained bytes;
@@ -144,6 +150,16 @@ Run the build from a west workspace pinned to Zephyr 4.4.2 with SDK 1.0.1.
 `west build` is unavailable from the DUTchMate repository itself unless that
 repository is also inside a west workspace.
 
+The hosted helper build applies [the Zephyr CDC bulk-IN patch](patches/zephyr-4.4.2-cdc-bulk-in.patch)
+to Zephyr 4.4.2. It increases the software TX request to 512 bytes for
+sustained 921600-baud acquisition. USB full-speed packet size stays at 64
+bytes. Apply the patch once in a dedicated west workspace to reproduce that
+build. A stock Zephyr build is suitable for development, with separate
+throughput qualification.
+
+The [Enhanced UART batching bench record](../../validation/enhanced_uart_batching_bench.md)
+describes the candidate runs and remaining physical checks.
+
 `PRODUCT_VERSION` is the authoritative Debug Helper product version. Release-grade
 builds pass that value as `CONFIG_DUTCHMATE_FIRMWARE_VERSION`; it is independent
 of the DUTchMate host-software version and Enhanced protocol version.
@@ -157,6 +173,7 @@ affected Zephyr version at configure time.
 ```bash
 repo_root=/absolute/path/to/DUTchMate
 cd /absolute/path/to/zephyrproject
+git -C zephyr apply "$repo_root/hardware/firmware/rp2350_debug_helper/patches/zephyr-4.4.2-cdc-bulk-in.patch"
 .venv/bin/west build \
   -b rpi_pico2/rp2350a/m33 \
   -s "$repo_root/hardware/firmware/rp2350_debug_helper" \

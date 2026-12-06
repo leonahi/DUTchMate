@@ -53,7 +53,8 @@ class NdjsonStreamParser:
                         observed_frame_bytes=observed_frame_bytes,
                         max_frame_bytes=MAX_DEVICE_FRAME_BYTES,
                     )
-                messages.append(parse_device_message(_frame_body(line)))
+                _frame_body(line)
+                messages.append(parse_device_message(line))
             except ProtocolError as exc:
                 self._buffer = b""
                 self._terminal_error = exc
@@ -76,8 +77,8 @@ class NdjsonStreamParser:
         return messages
 
 
-def _frame_body(line: bytes) -> bytes:
-    """Return one exact JSON object body after removing one optional CR."""
+def _frame_body(line: bytes) -> None:
+    """Require one exact JSON object body with an optional trailing CR."""
 
     if line.endswith(b"\r"):
         line = line[:-1]
@@ -90,4 +91,3 @@ def _frame_body(line: bytes) -> bytes:
         raise ProtocolValidationError(
             "Enhanced protocol frame must contain exactly one JSON object"
         )
-    return line

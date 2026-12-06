@@ -15,6 +15,7 @@ enum dmh_cdc_tx_result dutchmate_cdc_tx_start(
 	uint64_t no_progress_timeout_us
 );
 enum dmh_cdc_tx_result dutchmate_cdc_tx_poll(void);
+void dutchmate_cdc_tx_wait_completion(void);
 void dutchmate_cdc_tx_cancel(void);
 
 #endif

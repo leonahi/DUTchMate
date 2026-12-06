@@ -39,6 +39,7 @@ from dutchmate_core.device_connection.messages import (
     CommandSuccessMessage,
     DutVioMessage,
     HelloMessage,
+    UartBatchMessage,
     UartMessage,
 )
 from dutchmate_core.device_connection.parser import DeviceMessage
@@ -306,6 +307,10 @@ class EnhancedNdjsonEventStream:
 
         events: list[BackendEvent] = []
         for message in messages:
+            if isinstance(message, UartBatchMessage):
+                raise BackendInputError(
+                    "Enhanced UART batch arrived before opt-in", backend_mode="enhanced"
+                )
             event = normalize_enhanced_message(
                 message,
                 segment_id=self._segment_id,

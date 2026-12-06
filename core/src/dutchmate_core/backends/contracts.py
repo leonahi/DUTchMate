@@ -35,6 +35,7 @@ class BackendInfo:
     device: str | None
     firmware: str | None
     capabilities: frozenset[BackendCapability]
+    uart_capture_format: Literal["uart", "uart_batch"] | None = None
 
 
 @dataclass(frozen=True, slots=True)

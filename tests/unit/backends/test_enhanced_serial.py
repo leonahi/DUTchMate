@@ -58,6 +58,77 @@ async def test_enhanced_baud_ack_gates_same_read_evidence() -> None:
         await adapter.close()
 
 
+BATCH_FRAME = (
+    b'{"type":"uart_batch","channel":0,"timestamp_us":22,'
+    b'"chunks":[[0,1],[4,2]],"data_b64":"Wv8A"}\n'
+)
+BATCH_ACK = b'{"ok":true,"uart_batch":true,"timestamp_us":25}\n'
+
+
+@pytest.mark.parametrize("reply,compact", [
+    (BATCH_ACK, True),
+    (b'{"ok":false,"error":"invalid_command","detail":"Unknown command"}\n', False),
+])
+async def test_high_rate_negotiates_format_after_exact_baud_ack(
+    reply: bytes, compact: bool,
+) -> None:
+    reader = FakeAsyncSerialReader()
+    writer = FakeAsyncFrameWriter()
+    adapter = AsyncEnhancedSerialAdapter(
+        reader=reader, writer=writer, port="/dev/test", segment_id=7, baudrate=921600,
+        event_queue_capacity=1,
+    )
+    opened = asyncio.create_task(adapter.start(0.5))
+    try:
+        reader.feed(HELLO_FRAME)
+        assert await asyncio.wait_for(writer.written.get(), 0.5) == (
+            b'{"cmd":"configure_uart","baudrate":921600}\n'
+        )
+        reader.feed(
+            b'{"ok":true,"timestamp_us":20,"baudrate":921600}\n'
+            b'{"type":"uart","channel":0,"timestamp_us":21,"data_b64":"WQ=="}\n'
+        )
+        assert await asyncio.wait_for(writer.written.get(), 0.5) == (
+            b'{"cmd":"enable_uart_batch"}\n'
+        )
+        assert not opened.done()
+        reader.feed(reply + (BATCH_FRAME if compact else b""))
+        assert (await opened).uart_capture_format == (
+            "uart_batch" if compact else "uart"
+        )
+        assert await adapter.receive_event(0.5) == UartReceiveEvent(7, 0, 0, b"Y")
+        if compact:
+            assert await adapter.receive_event(0.5) == UartReceiveEvent(7, 1, 0, b"Z")
+            assert await adapter.receive_event(0.5) == UartReceiveEvent(7, 5, 0, b"\xff\x00")
+    finally:
+        await adapter.close()
+
+
+@pytest.mark.parametrize("reply", [
+    b'{"ok":true,"timestamp_us":25}\n',
+    b'{"ok":false,"error":"invalid_argument","detail":"Rejected"}\n',
+    BATCH_FRAME + BATCH_ACK,
+])
+async def test_high_rate_rejects_ambiguous_format(reply: bytes) -> None:
+    reader = FakeAsyncSerialReader()
+    writer = FakeAsyncFrameWriter()
+    adapter = AsyncEnhancedSerialAdapter(
+        reader=reader, writer=writer, port="/dev/test", segment_id=7, baudrate=921600,
+    )
+    opened = asyncio.create_task(adapter.start(0.5))
+    try:
+        reader.feed(HELLO_FRAME)
+        await asyncio.wait_for(writer.written.get(), 0.5)
+        reader.feed(b'{"ok":true,"timestamp_us":20,"baudrate":921600}\n')
+        await asyncio.wait_for(writer.written.get(), 0.5)
+        reader.feed(reply)
+        with pytest.raises(BackendInputError):
+            await opened
+        await asyncio.wait_for(reader.closed_event.wait(), 0.5)
+    finally:
+        await adapter.close()
+
+
 class FakeAsyncSerialReader:
     def __init__(self) -> None:
         self.outcomes: asyncio.Queue[bytes | Exception] = asyncio.Queue()
@@ -638,6 +709,7 @@ async def test_start_uses_one_reader_and_returns_normalized_hello() -> None:
         device="dutchmate-rp2350",
         firmware="0.1.0",
         capabilities=frozenset({"uart_receive"}),
+        uart_capture_format="uart",
     )
     assert first == second == expected
     assert adapter.info == expected
@@ -708,6 +780,7 @@ async def test_start_accepts_evidence_after_hello_in_the_same_batch() -> None:
         device="dutchmate-rp2350",
         firmware="0.1.0",
         capabilities=frozenset({"uart_receive"}),
+        uart_capture_format="uart",
     )
 
     await adapter.close()
@@ -1550,3 +1623,24 @@ def test_pending_power_sense_uses_existing_terminal_cleanup(action):
         await adapter.close()
 
     asyncio.run(run())
+
+
+async def test_high_rate_fails_startup_when_evidence_prevents_bounded_negotiation() -> None:
+    reader = FakeAsyncSerialReader()
+    writer = FakeAsyncFrameWriter()
+    adapter = AsyncEnhancedSerialAdapter(
+        reader=reader, writer=writer, port="/dev/test", segment_id=7, baudrate=921600,
+        event_queue_capacity=1,
+    )
+    opened = asyncio.create_task(adapter.start(0.5))
+    try:
+        reader.feed(HELLO_FRAME)
+        await asyncio.wait_for(writer.written.get(), 0.5)
+        reader.feed(b'{"ok":true,"timestamp_us":1,"baudrate":921600}\n')
+        await asyncio.wait_for(writer.written.get(), 0.5)
+        reader.feed(UART_FRAME * 2 + BATCH_ACK)
+        with pytest.raises(BackendInputError, match="queue filled during UART batch negotiation"):
+            await opened
+        await asyncio.wait_for(reader.closed_event.wait(), 0.5)
+    finally:
+        await adapter.close()

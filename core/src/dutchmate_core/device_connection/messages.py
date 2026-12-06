@@ -52,6 +52,13 @@ class UartMessage:
 
 
 @dataclass(frozen=True, slots=True)
+class UartBatchMessage:
+    """An atomic wire frame containing ordered UART observations."""
+
+    chunks: tuple[UartMessage, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class DutVioMessage:
     """Timestamped interface-voltage observation from a negotiated helper."""
 
@@ -87,6 +94,7 @@ class CommandSuccessMessage:
     timestamp_us: int | None = None
     bytes_accepted: int | None = None
     baudrate: int | None = None
+    uart_batch: bool = False
 
 
 @dataclass(frozen=True, slots=True)

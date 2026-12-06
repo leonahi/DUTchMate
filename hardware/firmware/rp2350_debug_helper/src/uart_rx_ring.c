@@ -170,6 +170,32 @@ int dmh_uart_rx_ring_push(
 	return 0;
 }
 
+bool dmh_uart_rx_ring_extend_callback(
+	struct dmh_uart_rx_ring *ring, const uint8_t *data,
+	size_t length, size_t max_descriptor_bytes
+)
+{
+	if (ring->descriptor_count == 0U ||
+	    length > DUTCHMATE_UART_RING_BUFFER_SIZE_BYTES - ring->used_bytes) {
+		return false;
+	}
+	size_t newest = (ring->descriptor_head + ring->descriptor_count - 1U) %
+		DMH_UART_RX_DESCRIPTOR_CAPACITY;
+	struct dmh_uart_rx_descriptor *descriptor = &ring->descriptors[newest];
+
+	if (descriptor->observation_sequence != ring->next_observation_sequence ||
+	    descriptor->length + length > max_descriptor_bytes) {
+		return false;
+	}
+	copy_into_ring(ring, data, length);
+	descriptor->length += (uint32_t)length;
+	ring->used_bytes += length;
+	if (ring->used_bytes > ring->high_water_bytes) {
+		ring->high_water_bytes = ring->used_bytes;
+	}
+	return true;
+}
+
 int dmh_uart_rx_ring_take(
 	struct dmh_uart_rx_ring *ring,
 	uint8_t *output,
@@ -325,4 +351,26 @@ void dmh_uart_rx_ring_discard_retained(struct dmh_uart_rx_ring *ring)
 	ring->descriptor_count = 0U;
 	ring->episode_active = false;
 	ring->episode_dropped_bytes = 0U;
+}
+
+bool dmh_uart_rx_ring_peek_chunk(
+	const struct dmh_uart_rx_ring *ring, bool limited, uint64_t limit,
+	struct dmh_uart_rx_chunk *chunk
+)
+{
+	if (dmh_uart_rx_ring_next_observation(ring) != DMH_UART_RX_OBSERVATION_CHUNK) {
+		return false;
+	}
+	const struct dmh_uart_rx_descriptor *head = &ring->descriptors[ring->descriptor_head];
+
+	if (limited && head->observation_sequence >= limit) {
+		return false;
+	}
+	*chunk = (struct dmh_uart_rx_chunk){
+		.timestamp_us = head->timestamp_us,
+		.observation_sequence = head->observation_sequence,
+		.length = head->length,
+		.channel = head->channel,
+	};
+	return true;
 }

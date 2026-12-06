@@ -433,6 +433,38 @@ schema and historical readers. No prior segment is backfilled. The applied
 nominal baud describes the helper configuration. Section 7.3 governs physical
 DUT compatibility.
 
+##### Optional compact acquisition at 921600
+
+After the exact 921600 acknowledgement, the host requests
+`{"cmd":"enable_uart_batch"}` once for the current DTR epoch. The helper
+continues emitting v1 frames until its sole CDC writer completes
+`{"ok":true,"uart_batch":true,"timestamp_us":...}`. A matching acknowledgement
+permits compact frames immediately, including in the same host read. Each
+new epoch starts in v1 framing. The initial hello and all other baud paths
+retain their existing wire shapes.
+
+For an older helper, an explicit `invalid_command` keeps v1 framing at the
+acknowledged 921600 baud. A generic success, other rejection, missing or
+malformed acknowledgement, unexpected compact frame, or lost connection
+fails the opening epoch. The opt-in is bounded by the command and applicable
+ownership deadlines. The host retains post-cutover v1 observations in order
+while waiting for opt-in. If the bounded startup queue fills before the
+reply, opening fails explicitly. Only a ready source may publish ownership.
+Status reports `uart_capture_format` as `uart` or `uart_batch` for the
+connected epoch.
+
+A `uart_batch` frame contains one channel, an absolute device timestamp in
+microseconds, a `chunks` array of `[offset_us,length]` pairs, and concatenated
+bytes in `data_b64`. Each frame occupies at most 256 bytes including LF, with
+2..16 chunks and at most 128 decoded bytes. Offsets are nondecreasing from
+zero through 500 microseconds, and timestamp sums fit unsigned 64-bit time.
+Each length is positive and all lengths sum to the decoded payload size.
+The helper groups only immediately available consecutive observations and
+cannot cross overflow, status or voltage observations. Single observations
+can still use `uart`. The host validates the entire frame before admitting
+any chunk, then records each chunk with its original timestamp, channel
+and bytes using the existing evidence schema.
+
 #### 7.2.3 TX execution deadlines
 
 For `N` transformed bytes, nominal wire time is `10 × N / baud` seconds. Keep
@@ -535,6 +567,14 @@ section 12.1's overflow accounting and keep its existing 460800 criteria.
    bound cannot fit the payload. Exercise cancellation, release rejection,
    shutdown and disconnect during a scripted slow send. Verify bounded cleanup,
    no stale response or replay, and accurate TX outcome auditing.
+
+5. At 921600, verify negotiated compact framing and explicit old-helper
+   compatibility at the same baud. Exercise reply and first batch in one
+   read, invalid and unnegotiated frames, bounded startup under load, and
+   opt-in again on reconnect and reacquire. Compare exact ordered bytes,
+   timestamps, overflow and telemetry against v1 replay across segment
+   boundaries. Verify native firmware selection and acknowledgement order
+   separately from sustained physical throughput.
 
 **Physical bench qualification**
 
@@ -914,8 +954,8 @@ Phase 1 host-to-device command categories remain:
 - `uart_send`.
 
 The [Enhanced UART settings extension](#72-enhanced-uart-settings)
-adds an epoch-scoped `configure_uart` command and a command-specific
-acknowledgement.
+defines epoch-scoped `configure_uart` and `enable_uart_batch` commands,
+their acknowledgements, and the optional `uart_batch` event.
 
 Phase 1 device-to-host messages remain:
 

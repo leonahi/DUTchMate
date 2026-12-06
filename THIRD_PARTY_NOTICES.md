@@ -84,6 +84,10 @@ repository. Those projects retain their licenses, as do any upstream-derived
 files or notices in generated build outputs. Licensing the DUTchMate-authored
 applications under MIT does not change dependency licenses.
 
+The [CDC bulk-IN patch](hardware/firmware/rp2350_debug_helper/patches/zephyr-4.4.2-cdc-bulk-in.patch)
+contains context from the Zephyr 4.4.2 CDC ACM driver, copyright 2022 Nordic
+Semiconductor ASA, licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
+
 Existing ignored build/cache/evidence files, local manufacturing exports, and
 `graphify-out/` are left unchanged by this migration. The retained
 [CC-BY-4.0 text](LICENSES/CC-BY-4.0.txt) supports historical licensing references;

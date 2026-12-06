@@ -179,6 +179,7 @@ class DeviceCoreStatus:
     profile_digest_sha256: str | None = None
     effective_profile: dict[str, object] | None = None
     applied_uart: dict[str, object] | None = None
+    uart_capture_format: str | None = None
     active_operations: tuple[ActiveMonitorSummary, ...] = ()
     connection_error: dict[str, object] | None = None
     dut_vio: DutVioStatus = DutVioStatus()
@@ -648,6 +649,10 @@ class DeviceCoreRuntime:
                     if self._connected and source_snapshot is not None
                     and source_snapshot.serial_provenance is not None
                     else None
+                ),
+                uart_capture_format=(
+                    source_snapshot.info.uart_capture_format
+                    if self._connected and source_snapshot is not None else None
                 ),
                 active_operations=tuple(
                     ActiveMonitorSummary(

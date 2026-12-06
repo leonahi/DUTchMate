@@ -14,12 +14,13 @@ class PipeSerial:
 
     def __init__(
         self, *, origin_us=1000, close_mode="closed", power_sense=False, sense_response="ok",
-        uart_configuration="ok", uart_send_delay=0.0,
+        uart_configuration="ok", uart_send_delay=0.0, uart_batch="unsupported",
     ):
         self.before_sense_ack = 0
         self.power_sense = power_sense
         self.sense_response = sense_response
         self.uart_configuration = uart_configuration
+        self.uart_batch = uart_batch
         self.uart_send_delay = uart_send_delay
         self.origin_us = origin_us
         self.close_mode = close_mode
@@ -56,6 +57,26 @@ class PipeSerial:
                     {"ok": True, "timestamp_us": self.origin_us + 2, "baudrate": baudrate},
                     self._uart_frame(3, b"NEW\n"),
                 ]
+            self.loop.call_soon_threadsafe(
+                self.protocol.data_received,
+                b"".join(json.dumps(frame).encode() + b"\n" for frame in frames),
+            )
+            return len(data)
+        if command["cmd"] == "enable_uart_batch":
+            if self.uart_batch == "timeout":
+                return len(data)
+            if self.uart_batch == "ok":
+                frames = [
+                    {"ok": True, "uart_batch": True, "timestamp_us": self.origin_us + 7},
+                    {
+                        "type": "uart_batch", "channel": 0, "timestamp_us": self.origin_us + 4,
+                        "chunks": [[0, 1], [1, 2]], "data_b64": "AAH/",
+                    },
+                ]
+            elif self.uart_batch == "ambiguous":
+                frames = [{"ok": True, "timestamp_us": self.origin_us + 7}]
+            else:
+                frames = [{"ok": False, "error": "invalid_command", "detail": "Unknown command"}]
             self.loop.call_soon_threadsafe(
                 self.protocol.data_received,
                 b"".join(json.dumps(frame).encode() + b"\n" for frame in frames),

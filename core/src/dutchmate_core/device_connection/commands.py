@@ -35,6 +35,7 @@ from dutchmate_core.validation import (
 GpioMode: TypeAlias = GpioControlMode
 ControlState: TypeAlias = Literal["active", "idle"]
 MAX_HOST_FRAME_BYTES: Final = 2048
+ENABLE_UART_BATCH_FRAME: Final = b'{"cmd":"enable_uart_batch"}\n'
 
 
 @dataclass(frozen=True, slots=True)

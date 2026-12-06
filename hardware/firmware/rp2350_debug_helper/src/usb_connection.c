@@ -63,6 +63,7 @@ static struct dmh_vio_sense vio_sense;
 static struct dmh_vio_observation pending_vio;
 static uint64_t vio_observation_sequence;
 static bool vio_pending;
+static bool uart_batch_enabled;
 static uint32_t active_uart_baudrate = DMH_UART_LEGACY_BAUDRATE;
 
 static int configure_uart(struct dmh_telemetry_schedule *schedule, uint32_t baudrate);
@@ -137,7 +138,11 @@ static int write_cdc(const char *data, size_t length, uint64_t no_progress_timeo
 		if (tx_result != DMH_CDC_TX_PENDING) {
 			return -EIO;
 		}
-		k_sleep(CDC_TX_POLL_INTERVAL);
+		if (uart_batch_enabled) {
+			dutchmate_cdc_tx_wait_completion();
+		} else {
+			k_sleep(CDC_TX_POLL_INTERVAL);
+		}
 	}
 }
 
@@ -159,6 +164,52 @@ static void stage_status_if_due(struct dmh_telemetry_schedule *schedule)
 	dmh_telemetry_schedule_stage_status(schedule, &observation);
 }
 
+BUILD_ASSERT(DMH_UART_BATCH_DATA_BYTES == BATCHED_UART_CHUNK_BYTES);
+
+/* The caller masks IRQs across peek and take. No observation is held for a
+ * later transfer or fetched after the current IRQ-masked selection window.
+ */
+static int take_batch_extras(
+	bool limited, uint64_t limit, const struct dmh_uart_rx_chunk *first,
+	size_t capacity, struct dmh_uart_batch *batch
+)
+{
+	if (!dmh_uart_batch_append(batch, 0U, first->length, capacity)) {
+		return 0;
+	}
+	uint64_t last_timestamp = first->timestamp_us;
+
+	while (batch->count < DMH_UART_BATCH_MAX_CHUNKS) {
+		struct dmh_uart_rx_chunk next;
+
+		if (!dutchmate_uart_rx_peek_chunk(limited, limit, &next) ||
+		    next.channel != first->channel || next.timestamp_us < last_timestamp ||
+		    next.timestamp_us - first->timestamp_us > DMH_UART_BATCH_SPAN_US) {
+			break;
+		}
+		size_t offset = batch->payload_bytes;
+		uint16_t delta = (uint16_t)(next.timestamp_us - first->timestamp_us);
+
+		if (!dmh_uart_batch_append(batch, delta, next.length, capacity)) {
+			break;
+		}
+		enum dmh_uart_rx_observation_kind kind;
+		struct dmh_uart_rx_chunk taken;
+		struct dmh_uart_rx_overflow overflow;
+		int result = dutchmate_uart_rx_take_before(
+			limited, limit, uart_staging + offset, next.length, &kind, &taken, &overflow
+		);
+
+		if (result != 0 || kind != DMH_UART_RX_OBSERVATION_CHUNK ||
+		    taken.observation_sequence != next.observation_sequence ||
+		    taken.length != next.length) {
+			return result < 0 ? result : -EIO;
+		}
+		last_timestamp = next.timestamp_us;
+	}
+	return 0;
+}
+
 static int stage_one_evidence(
 	struct dmh_telemetry_schedule *schedule,
 	char *output, size_t capacity, size_t uart_capacity, size_t *length
@@ -169,6 +220,7 @@ static int stage_one_evidence(
 	struct dmh_uart_rx_chunk chunk;
 	struct dmh_uart_rx_overflow overflow;
 	enum dmh_uart_rx_observation_kind kind;
+	struct dmh_uart_batch compact = {0};
 	size_t frame_length;
 	int result;
 
@@ -185,18 +237,28 @@ static int stage_one_evidence(
 			vio_observation_sequence < status->observation_sequence ||
 			(vio_observation_sequence == status->observation_sequence &&
 			 pending_vio.timestamp_us <= status->timestamp_us));
+		bool limited = send_vio || status != NULL;
+		uint64_t limit = send_vio ? vio_observation_sequence :
+			status != NULL ? status->observation_sequence : 0U;
+
 		result = dutchmate_uart_rx_take_before(
-			send_vio || status != NULL,
-			send_vio ? vio_observation_sequence : status != NULL ? status->observation_sequence : 0U,
-			uart_staging, uart_capacity, &kind, &chunk, &overflow
+			limited, limit, uart_staging, uart_capacity, &kind, &chunk, &overflow
 		);
+		if (result == 0 && kind == DMH_UART_RX_OBSERVATION_CHUNK && uart_batch_enabled) {
+			result = take_batch_extras(limited, limit, &chunk, capacity, &compact);
+		}
 		irq_unlock(key);
 		break;
 	}
 	if (result != 0) {
 		return result < 0 ? result : -EIO;
 	}
-	if (kind == DMH_UART_RX_OBSERVATION_CHUNK) {
+	if (compact.count > 1U) {
+		result = dmh_uart_batch_encode(
+			&compact, chunk.channel, chunk.timestamp_us, uart_staging,
+			output, capacity, &frame_length
+		);
+	} else if (kind == DMH_UART_RX_OBSERVATION_CHUNK) {
 		result = dmh_uart_event_encode(
 			chunk.channel,
 			chunk.timestamp_us,
@@ -271,14 +333,50 @@ static int drain_evidence(struct dmh_telemetry_schedule *schedule)
 	return result == 0 ? 1 : result;
 }
 
+static int enable_uart_batch(void)
+{
+	static const char rejected[] = "UART batch requires 921600 baud and one opt-in per connection";
+	bool valid = active_uart_baudrate == HIGH_RATE_BAUDRATE && !uart_batch_enabled;
+	size_t response_length;
+	int result;
+
+	if (valid) {
+		result = dmh_uart_batch_response_encode(
+			time_us_64(), evidence_frame, sizeof(evidence_frame), &response_length
+		);
+	} else {
+		result = dmh_error_response_encode(
+			DMH_COMMAND_ERROR_INVALID_ARGUMENT, rejected, sizeof(rejected) - 1U,
+			evidence_frame, sizeof(evidence_frame), &response_length
+		);
+	}
+	if (result == 0) {
+		result = write_cdc(evidence_frame, response_length, CDC_TX_NO_PROGRESS_TIMEOUT_US);
+	}
+	if (result != 0) {
+		return result;
+	}
+	if (valid) {
+		dutchmate_uart_rx_enable_batching();
+		uart_batch_enabled = true;
+	}
+	dutchmate_command_runtime_uart_command_completed();
+	return 1;
+}
+
 static int drain_one_output(struct dmh_telemetry_schedule *schedule)
 {
 	const char *response;
 	size_t response_length;
 	uint32_t baudrate;
 
-	if (dutchmate_command_runtime_take_uart_configuration(&baudrate)) {
+	enum dmh_command_kind uart_command = dutchmate_command_runtime_take_uart_command(&baudrate);
+
+	if (uart_command == DMH_COMMAND_CONFIGURE_UART) {
 		return configure_uart(schedule, baudrate);
+	}
+	if (uart_command == DMH_COMMAND_ENABLE_UART_BATCH) {
+		return enable_uart_batch();
 	}
 
 	if (dutchmate_command_runtime_take_response(
@@ -335,7 +433,7 @@ static int configure_uart(struct dmh_telemetry_schedule *schedule, uint32_t baud
 	dmh_telemetry_schedule_start(schedule, cutover_us);
 	schedule->next_status_due_us = cutover_us;
 	stage_status_if_due(schedule);
-	dutchmate_command_runtime_uart_configured();
+	dutchmate_command_runtime_uart_command_completed();
 	return 1;
 }
 
@@ -351,6 +449,7 @@ static int end_active_epoch(struct dmh_telemetry_schedule *schedule)
 	dmh_telemetry_schedule_stop(schedule);
 	dmh_vio_sense_end_epoch(&vio_sense);
 	vio_pending = false;
+	uart_batch_enabled = false;
 	dutchmate_cdc_tx_cancel();
 	dutchmate_uart_rx_stop();
 	result = dutchmate_command_runtime_end_epoch();

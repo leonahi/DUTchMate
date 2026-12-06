@@ -639,6 +639,9 @@ int dmh_command_decode(
 			dmh_uart_baudrate_supported(fields.baudrate);
 		command->kind = DMH_COMMAND_CONFIGURE_UART;
 		command->value.baudrate = fields.baudrate;
+	} else if (strcmp(fields.cmd, "enable_uart_batch") == 0) {
+		valid = exact_fields(fields.present, 1U << FIELD_CMD);
+		command->kind = DMH_COMMAND_ENABLE_UART_BATCH;
 	} else {
 		*failure = DMH_COMMAND_DECODE_INVALID_COMMAND;
 		return -EINVAL;

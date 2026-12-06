@@ -67,6 +67,8 @@ jobs:
               cd "$RUNNER_TEMP/zephyr-4.4.2"
               west update --narrow
               west zephyr-export
+              git -C zephyr apply \
+                "$GITHUB_WORKSPACE/hardware/firmware/rp2350_debug_helper/patches/zephyr-4.4.2-cdc-bulk-in.patch"
               IFS= read -r firmware_version \
                 < "$GITHUB_WORKSPACE/hardware/firmware/rp2350_debug_helper/PRODUCT_VERSION"
               west build \

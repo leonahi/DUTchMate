@@ -115,3 +115,95 @@ int dmh_uart_event_encode(
 	*output_length = frame_length;
 	return 0;
 }
+
+static const char batch_prefix[] = "{\"type\":\"uart_batch\",\"channel\":";
+static const char chunks_prefix[] = ",\"chunks\":[";
+static const char closing_bracket[] = "]";
+
+#define BATCH_FIXED_BYTES (sizeof(batch_prefix) + sizeof(timestamp_prefix) + \
+	sizeof(chunks_prefix) + sizeof(closing_bracket) + sizeof(data_prefix) + \
+	sizeof(frame_suffix) - 6U)
+
+static size_t small_decimal_length(uint16_t value)
+{
+	return 1U + (value >= 10U) + (value >= 100U);
+}
+
+static char *write_small_decimal(char *output, uint16_t value)
+{
+	size_t length = small_decimal_length(value);
+
+	for (size_t position = length; position > 0U; position--) {
+		output[position - 1U] = (char)('0' + value % 10U);
+		value /= 10U;
+	}
+	return output + length;
+}
+
+bool dmh_uart_batch_append(struct dmh_uart_batch *batch, uint16_t offset_us,
+			   size_t length, size_t capacity)
+{
+	if (batch->count == DMH_UART_BATCH_MAX_CHUNKS || offset_us > DMH_UART_BATCH_SPAN_US ||
+	    length == 0U || length > DMH_UART_BATCH_DATA_BYTES - batch->payload_bytes) {
+		return false;
+	}
+	size_t entries_bytes = batch->entries_bytes + 3U + (batch->count != 0U) +
+		small_decimal_length(offset_us) + small_decimal_length((uint16_t)length);
+	size_t payload_bytes = batch->payload_bytes + length;
+	/* Use the largest channel and timestamp header while UART IRQs are masked. */
+	size_t bounded_bytes = BATCH_FIXED_BYTES + 3U + 20U + entries_bytes +
+		4U * ((payload_bytes + 2U) / 3U);
+
+	if (bounded_bytes > capacity) {
+		return false;
+	}
+	batch->entries[batch->count++] = (struct dmh_uart_batch_entry){
+		.offset_us = offset_us, .length = (uint16_t)length,
+	};
+	batch->entries_bytes = entries_bytes;
+	batch->payload_bytes = payload_bytes;
+	return true;
+}
+
+int dmh_uart_batch_encode(
+	const struct dmh_uart_batch *batch, uint8_t channel, uint64_t timestamp_us,
+	const uint8_t *data, char *output, size_t capacity, size_t *written
+)
+{
+	size_t channel_length = decimal_length(channel);
+	size_t timestamp_length = decimal_length(timestamp_us);
+	size_t length = BATCH_FIXED_BYTES + channel_length + timestamp_length +
+		batch->entries_bytes + 4U * ((batch->payload_bytes + 2U) / 3U);
+	char *cursor = output;
+
+	if (batch->count < 2U || length > capacity) {
+		return -EINVAL;
+	}
+	memcpy(cursor, batch_prefix, sizeof(batch_prefix) - 1U);
+	cursor += sizeof(batch_prefix) - 1U;
+	cursor = write_decimal(cursor, channel, channel_length);
+	memcpy(cursor, timestamp_prefix, sizeof(timestamp_prefix) - 1U);
+	cursor += sizeof(timestamp_prefix) - 1U;
+	cursor = write_decimal(cursor, timestamp_us, timestamp_length);
+	memcpy(cursor, chunks_prefix, sizeof(chunks_prefix) - 1U);
+	cursor += sizeof(chunks_prefix) - 1U;
+	for (size_t i = 0U; i < batch->count; i++) {
+		const struct dmh_uart_batch_entry *entry = &batch->entries[i];
+
+		if (i != 0U) {
+			*cursor++ = ',';
+		}
+		*cursor++ = '[';
+		cursor = write_small_decimal(cursor, entry->offset_us);
+		*cursor++ = ',';
+		cursor = write_small_decimal(cursor, entry->length);
+		*cursor++ = ']';
+	}
+	*cursor++ = closing_bracket[0];
+	memcpy(cursor, data_prefix, sizeof(data_prefix) - 1U);
+	cursor += sizeof(data_prefix) - 1U;
+	cursor = write_base64(cursor, data, batch->payload_bytes);
+	memcpy(cursor, frame_suffix, sizeof(frame_suffix) - 1U);
+	*written = length;
+	return 0;
+}

@@ -31,7 +31,7 @@ def _profile(baudrate=None, *, reconnect_timeout_s=5.0):
     return resolve_dut_profile(config, baudrate=baudrate)
 
 
-def _install_helper(monkeypatch, *response_modes, uart_send_delay=0.0):
+def _install_helper(monkeypatch, *response_modes, uart_send_delay=0.0, batch_modes=None):
     resources = []
 
     async def open_adapter(**kwargs):
@@ -39,6 +39,7 @@ def _install_helper(monkeypatch, *response_modes, uart_send_delay=0.0):
         resource = PipeSerial(
             origin_us=(index + 1) * 1000, uart_configuration=response_modes[index],
             uart_send_delay=uart_send_delay,
+            uart_batch=batch_modes[index] if batch_modes else "unsupported",
         )
         resources.append(resource)
         return await open_async_enhanced_serial_adapter(
@@ -53,7 +54,9 @@ def _install_helper(monkeypatch, *response_modes, uart_send_delay=0.0):
 
 
 def test_negotiates_every_epoch_before_publishing_verified_evidence(tmp_path, monkeypatch):
-    resources = _install_helper(monkeypatch, "ok", "ok", "ok")
+    resources = _install_helper(
+        monkeypatch, "ok", "ok", "ok", batch_modes=("ok", "unsupported", "ok"),
+    )
     profile = _profile(921600)
     runtime = startup.build_startup_runtime(session_root=tmp_path, profile=profile)
     client = TestClient(create_app(runtime=runtime, profile=profile))
@@ -65,6 +68,7 @@ def test_negotiates_every_epoch_before_publishing_verified_evidence(tmp_path, mo
             "rtscts": False, "xonxoff": False, "configuration_source": "firmware_ack",
         }
         assert status["applied_uart"] == applied
+        assert status["uart_capture_format"] == "uart_batch"
         resources[0].disconnect()
         expiry = time.monotonic() + 2.0
         while time.monotonic() < expiry:
@@ -75,19 +79,24 @@ def test_negotiates_every_epoch_before_publishing_verified_evidence(tmp_path, mo
         else:
             pytest.fail(f"Replacement did not publish segment 1: {status}")
         assert status["applied_uart"] == applied
+        assert status["uart_capture_format"] == "uart"
         assert client.post("/connection/release").status_code == 200
         assert client.get("/status").json()["applied_uart"] is None
         assert client.post("/connection/reacquire").status_code == 200
-        assert client.get("/status").json()["applied_uart"] == applied
+        reacquired = client.get("/status").json()
+        assert reacquired["applied_uart"] == applied
+        assert reacquired["uart_capture_format"] == "uart_batch"
         assert [resource.commands for resource in resources] == [
-            [{"cmd": "configure_uart", "baudrate": 921600}],
+            [{"cmd": "configure_uart", "baudrate": 921600}, {"cmd": "enable_uart_batch"}],
         ] * 3
     finally:
         runtime.close()
     metadata = json.loads((tmp_path / session_id / "metadata.json").read_text())
     assert metadata["profile_digest_sha256"] == profile.digest_sha256
     assert [segment["serial"] for segment in metadata["segments"]] == [applied] * 3
-    assert (tmp_path / session_id / "uart_raw.log").read_bytes() == b"NEW\n" * 3
+    assert (tmp_path / session_id / "uart_raw.log").read_bytes() == (
+        b"NEW\n\x00\x01\xffNEW\nNEW\n\x00\x01\xff"
+    )
 
 
 @pytest.mark.parametrize("mode", ["legacy", "wrong-rate"])

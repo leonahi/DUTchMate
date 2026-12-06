@@ -209,6 +209,22 @@ int dmh_uart_config_response_encode(
 	return finish_response(&writer, output_length);
 }
 
+int dmh_uart_batch_response_encode(
+	uint64_t timestamp_us, char *output, size_t output_capacity, size_t *output_length
+)
+{
+	struct response_writer writer = {.output = output, .capacity = output_capacity};
+
+	if (output == NULL || output_length == NULL) {
+		return -EINVAL;
+	}
+	if (!append_literal(&writer, "{\"ok\":true,\"uart_batch\":true,\"timestamp_us\":") ||
+	    !append_decimal(&writer, timestamp_us)) {
+		return -ENOSPC;
+	}
+	return finish_response(&writer, output_length);
+}
+
 int dmh_error_response_encode(
 	enum dmh_command_error_code code,
 	const char *detail,

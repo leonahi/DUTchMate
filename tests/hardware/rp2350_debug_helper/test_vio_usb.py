@@ -122,3 +122,27 @@ def test_usb_command_response_has_priority_between_high_rate_transfers(usb_harne
     )
     acknowledgement = next(index for index, frame in enumerate(frames) if "ok" in frame)
     assert 0 < acknowledgement < len(frames) - 1
+
+
+@pytest.mark.parametrize("scenario", ["uart-batch", "batch-failed-ack", "batch-wrong-rate"])
+def test_usb_compact_uart_uses_complete_opt_in_ack_and_resets(usb_harness, scenario):
+    result = subprocess.run([usb_harness, scenario], check=True, capture_output=True)
+    lines = result.stdout.splitlines(keepends=True)
+    frames = [json.loads(line) for line in lines]
+    assert [frame["type"] for frame in frames[:2]] == ["uart", "uart"]
+    if scenario == "uart-batch":
+        assert frames[2] == {"ok": True, "uart_batch": True, "timestamp_us": 20}
+        assert frames[3] == {
+            "type": "uart_batch",
+            "channel": 0,
+            "timestamp_us": 25,
+            "chunks": [[0, 1], [5, 1]],
+            "data_b64": "WFg=",
+        }
+        assert len(lines[3]) <= 256
+        assert frames[4]["type"] == "uart" and frames[4]["timestamp_us"] == 531
+    elif scenario == "batch-wrong-rate":
+        assert frames[2]["error"] == "invalid_argument"
+        assert [frame["type"] for frame in frames[3:]] == ["uart"] * 3
+    else:
+        assert len(frames) == 2

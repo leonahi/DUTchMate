@@ -4,6 +4,20 @@
   "title": "DUTchMate v1 Host-to-Device Message",
   "oneOf": [
     {
+      "title": "Enable UART Batch Command",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cmd"
+      ],
+      "properties": {
+        "cmd": {
+          "const": "enable_uart_batch"
+        }
+      },
+      "$comment": "Only after the matching 921600 configure_uart acknowledgement in this DTR epoch."
+    },
+    {
       "title": "Configure GPIO Mode Command",
       "type": "object",
       "additionalProperties": false,

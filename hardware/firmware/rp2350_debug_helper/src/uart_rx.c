@@ -22,6 +22,7 @@ static const struct device *const dut_uart = DEVICE_DT_GET(DUTCHMATE_DUT_UART_NO
 static struct dmh_uart_rx_ring rx_ring;
 static struct k_spinlock rx_ring_lock;
 static bool epoch_active;
+static bool batch_acquisition;
 static bool driver_faulted;
 
 static void disable_uart(void)
@@ -46,6 +47,7 @@ static void dut_uart_callback(const struct device *device, void *user_data)
 {
 	uint8_t bytes[DUTCHMATE_UART_ISR_BUFFER_BYTES];
 	uint64_t timestamp_us = time_us_64();
+	bool pushed_in_callback = false;
 	int result;
 
 	ARG_UNUSED(user_data);
@@ -84,6 +86,14 @@ static void dut_uart_callback(const struct device *device, void *user_data)
 
 		K_SPINLOCK(&rx_ring_lock) {
 			if (epoch_active) {
+				/* Reads in this callback already share its entry timestamp. */
+				if (batch_acquisition && pushed_in_callback &&
+				    dmh_uart_rx_ring_extend_callback(
+					    &rx_ring, bytes, (size_t)received, sizeof(bytes)
+				    )) {
+					continue;
+				}
+				pushed_in_callback = true;
 				(void)dmh_uart_rx_ring_push(
 					&rx_ring,
 					DUTCHMATE_DUT_UART_CHANNEL,
@@ -167,6 +177,7 @@ static int start_uart(uint32_t baudrate, uint64_t *cutover_us)
 	K_SPINLOCK(&rx_ring_lock) {
 		*cutover_us = time_us_64();
 		driver_faulted = false;
+		batch_acquisition = false;
 		epoch_active = true;
 	}
 	hw_set_bits(&uart0_hw->cr, UART_UARTCR_RXE_BITS);
@@ -180,6 +191,13 @@ int dutchmate_uart_rx_start(void)
 	uint64_t cutover_us;
 
 	return start_uart(DMH_UART_LEGACY_BAUDRATE, &cutover_us);
+}
+
+void dutchmate_uart_rx_enable_batching(void)
+{
+	K_SPINLOCK(&rx_ring_lock) {
+		batch_acquisition = true;
+	}
 }
 
 static int stop_uart(void)
@@ -263,4 +281,16 @@ void dutchmate_uart_rx_snapshot_observation(
 			observation_sequence
 		);
 	}
+}
+
+bool dutchmate_uart_rx_peek_chunk(
+	bool limited, uint64_t limit, struct dmh_uart_rx_chunk *chunk
+)
+{
+	bool available;
+
+	K_SPINLOCK(&rx_ring_lock) {
+		available = dmh_uart_rx_ring_peek_chunk(&rx_ring, limited, limit, chunk);
+	}
+	return available;
 }
