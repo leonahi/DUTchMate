@@ -27,6 +27,7 @@ plans are retired; implemented features retain their contracts and tests.
 | [Debug Helper firmware](../hardware/firmware/rp2350_debug_helper/README.md) | RP2350 Pico 2 firmware behavior, build and host verification. |
 | [Zephyr DUT fixture](../hardware/firmware/zephyr_dut/README.md) | Separate RP2040 Pico 1 test target, DMF/1 commands, wiring and builds. |
 | [Ring-buffer validation](../hardware/validation/phase1_ring_buffer.md) | Measurements and final empirical ring-buffer decision. |
+| [v0.3.0 release notes](releases/v0.3.0.md) | Configurable Enhanced UART, 460800 migration, and qualification scope. |
 | [v0.2.1 release notes](releases/v0.2.1.md) | MCP onboarding, portable plugin, and Python packaging updates. |
 | [v0.2.0 release notes](releases/v0.2.0.md) | Coding-agent interface, continuous evidence, and Enhanced Debug Helper integration. |
 | [v0.1.0 release notes](releases/v0.1.0.md) | First public Python host release. |
