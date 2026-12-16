@@ -39,9 +39,9 @@
         "other_text_thickness": 0.15,
         "other_text_upright": false,
         "pads": {
-          "drill": 1.0,
-          "height": 1.6,
-          "width": 1.6
+          "drill": 0.0,
+          "height": 0.95,
+          "width": 0.8
         },
         "silk_line_width": 0.1,
         "silk_text_italic": false,
@@ -150,11 +150,11 @@
           ""
         ],
         [
-          "courtyards_overlap|128365000|85055000|41bfefc0-7db7-4f93-9187-270d64d2f5af|48498b9e-0777-4956-b0e5-09bc10269aa6",
+          "courtyards_overlap|127475000|87625000|41bfefc0-7db7-4f93-9187-270d64d2f5af|6e618619-8897-4f9e-a28d-87c8073bc0bf",
           ""
         ],
         [
-          "courtyards_overlap|129075000|87632500|41bfefc0-7db7-4f93-9187-270d64d2f5af|c09c6d24-537b-4ab8-aeaf-b496fc638320",
+          "courtyards_overlap|128365000|85055000|41bfefc0-7db7-4f93-9187-270d64d2f5af|48498b9e-0777-4956-b0e5-09bc10269aa6",
           ""
         ],
         [
@@ -171,6 +171,10 @@
         ],
         [
           "courtyards_overlap|130375000|104100000|41bfefc0-7db7-4f93-9187-270d64d2f5af|59c0d7f6-6e25-4436-a805-442ef9242f74",
+          ""
+        ],
+        [
+          "courtyards_overlap|130500000|87625000|41bfefc0-7db7-4f93-9187-270d64d2f5af|c09c6d24-537b-4ab8-aeaf-b496fc638320",
           ""
         ],
         [
@@ -266,7 +270,7 @@
           ""
         ],
         [
-          "silk_over_copper|131300000|87680000|7507003a-f6d9-4ace-8856-6719b253a1f2|2c646f59-d898-4657-93ec-577616a86a29",
+          "silk_over_copper|131300000|87680000|7507003a-f6d9-4ace-8856-6719b253a1f2|c1355179-13e3-478e-8596-fdb1978b3516",
           ""
         ],
         [
@@ -900,7 +904,7 @@
         "uuid": "0552f8d0-3508-45eb-9225-bd69e1f64774"
       }
     ],
-    "used_designators": "R1-17,RN1-6,D1,A1,#PWR1-43,C1-16,U1-9,J1",
+    "used_designators": "R1-18,RN1-6,D1,A1,#PWR1-44,C1-16,U1-9,J1",
     "variants": []
   },
   "sheets": [
