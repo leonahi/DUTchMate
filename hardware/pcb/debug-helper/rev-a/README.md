@@ -36,7 +36,7 @@ output for powering the DUT.
 | Control data defaults | `R14–R17`, 10 kΩ to GND on `DBG_CTRL_DATA0–3` |
 | Control enable defaults | `R1–R4`, 4.7 kΩ to GND; active-low `DBG_CTRL_OE0_N–3_N` pulled to `DUT_VIO` by `R7/R6/R9/R8`, respectively, each 4.7 kΩ |
 | Four event inputs | `U5 TXU0104PWR`, VCCA=`DUT_VIO`, VCCB=`+3.3V`; `R5=4.7 kΩ` pulls `DBG_INPUT_IF_EN` low |
-| UART | `U2 TXU0202DCUR`, VCCA=`+3.3V`, VCCB=`DUT_VIO`; `R12=4.7 kΩ` pulls `DBG_UART_IF_EN` low |
+| UART | `U2 TXU0202DCUR`, VCCA=`+3.3V`, VCCB=`DUT_VIO`; `R12=4.7 kΩ` pulls `DBG_UART_IF_EN` low; `R13` and `R18` bias the UART signals to `DUT_VIO` |
 | Series resistance | `RN3/RN4=180 Ω` for control/event channels; `RN5=22 Ω` for UART |
 | Protection | `U9 TPD4E05U06DQAR` on connector-side controls, `U4` on connector-side events/UART, `D1` between `DUT_VIO` and GND |
 
@@ -96,9 +96,16 @@ J1.7 / DUT_UART_TX -- RN5A 22 Ω (pad 4 → pad 1) -- U2.B2 (pin 1)
 `R13` is on the translator-input side of the series resistor, on exported net
 `Net-(RN5A-R1.1)`. It references `DUT_VIO`, not fixed `+3.3V`. The translated
 output is `DBG_UART_RX`, from U2 pin 4 to Pico GP1. The opposite direction is
-Pico GP0 / `DBG_UART_TX` to U2 pin 5, U2 pin 8 through RN5B, then
-`DUT_UART_RX` at J1 pin 8. Both UART directions share U2 OE; software TX
-permission does not provide independent electrical TX isolation.
+Pico GP0 / `DBG_UART_TX` to U2 pin 5, then U2 pin 8 through RN5B to
+`DUT_UART_RX` at J1 pin 8.
+
+`R18` is a populated 10 kΩ 0603 resistor from `DUT_VIO` to U2 pin 8 on
+`Net-(RN5B-R2.1)`. It biases J1 pin 8 through the 22 Ω RN5B element when U2
+releases the line. The Rev-A bench rework used a direct pull-up at J1 pin 8.
+[Issue #30](https://github.com/leonahi/DUTchMate/issues/30) tracks the
+connector-side placement requirement and validation on an assembled board.
+Both UART directions share U2 OE and software TX permission leaves this
+electrical enable shared.
 
 ## DUT connector and interface requirements
 

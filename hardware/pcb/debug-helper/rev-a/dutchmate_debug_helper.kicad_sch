@@ -7923,6 +7923,12 @@
 		(uuid "30e3baa6-6cf4-4f25-90c9-d83e04fc1674")
 	)
 	(junction
+		(at 240.03 143.51)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "38047a00-5922-428f-a6d0-0b49577f3d94")
+	)
+	(junction
 		(at 241.3 58.42)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -8703,6 +8709,16 @@
 			(type default)
 		)
 		(uuid "2cb7b15f-a84b-4f06-a2ac-0eb5dd62c2c2")
+	)
+	(wire
+		(pts
+			(xy 240.03 140.97) (xy 240.03 143.51)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2db6f636-e52f-49bb-902a-f63c36f1cfb6")
 	)
 	(wire
 		(pts
@@ -9836,6 +9852,16 @@
 	)
 	(wire
 		(pts
+			(xy 240.03 143.51) (xy 241.3 143.51)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "915dc986-60a6-4af9-bb1c-f0cabd80822c")
+	)
+	(wire
+		(pts
 			(xy 71.12 22.86) (xy 74.93 22.86)
 		)
 		(stroke
@@ -10186,7 +10212,7 @@
 	)
 	(wire
 		(pts
-			(xy 238.76 143.51) (xy 241.3 143.51)
+			(xy 238.76 143.51) (xy 240.03 143.51)
 		)
 		(stroke
 			(width 0)
@@ -11193,6 +11219,16 @@
 			(type default)
 		)
 		(uuid "feb3e963-20d1-476f-b153-dabc372d8035")
+	)
+	(wire
+		(pts
+			(xy 240.03 134.62) (xy 240.03 135.89)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "febe67d2-95c9-4278-8ca2-b6fdd084af76")
 	)
 	(label "DBG_CTRL_DATA0"
 		(at 13.97 160.02 0)
@@ -12934,6 +12970,87 @@
 			(project "dutchmate_debug_helper"
 				(path "/0552f8d0-3508-45eb-9225-bd69e1f64774"
 					(reference "#PWR024")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R_Small")
+		(at 240.03 138.43 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "309b7c33-a153-4409-ae6e-fe431e1cbca0")
+		(property "Reference" "R18"
+			(at 241.3 137.414 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.016 1.016)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10K"
+			(at 234.95 137.668 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 240.03 138.43 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 240.03 138.43 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor, small symbol"
+			(at 240.03 138.43 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "e5c7a40e-f50c-4a5a-bdee-be100da3f731")
+		)
+		(pin "2"
+			(uuid "ee33203b-1f58-40a2-a5ef-f901d11bb70c")
+		)
+		(instances
+			(project "dutchmate_debug_helper"
+				(path "/0552f8d0-3508-45eb-9225-bd69e1f64774"
+					(reference "R18")
 					(unit 1)
 				)
 			)
@@ -18275,10 +18392,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "cca36469-35bf-4584-a70b-a2bfdd67f067")
 		(property "Reference" "U2"
-			(at 228.6 137.16 0)
+			(at 228.6 138.684 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -18288,7 +18404,7 @@
 			)
 		)
 		(property "Value" "TXU0202DCUR"
-			(at 228.6 139.7 0)
+			(at 228.6 140.97 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -19745,6 +19861,84 @@
 			(project "dutchmate_debug_helper"
 				(path "/0552f8d0-3508-45eb-9225-bd69e1f64774"
 					(reference "C6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:VCC")
+		(at 240.03 134.62 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "e7896161-df09-46b7-9cd4-a736a2fb5c5f")
+		(property "Reference" "#PWR044"
+			(at 240.03 138.43 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "DUT_VIO"
+			(at 240.03 129.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 240.03 134.62 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 240.03 134.62 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"VCC\""
+			(at 240.03 134.62 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "4227b992-9499-40be-bbe9-18f7840035d6")
+		)
+		(instances
+			(project "dutchmate_debug_helper"
+				(path "/0552f8d0-3508-45eb-9225-bd69e1f64774"
+					(reference "#PWR044")
 					(unit 1)
 				)
 			)
