@@ -28,6 +28,7 @@ dist/
 
 # Local hardware validation artifacts
 /hardware/validation/evidence/
+/hardware/validation/phase1_pico1_boot_460800_saleae.csv
 
 # Editor and IDE
 .idea/
