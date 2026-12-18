@@ -221,8 +221,8 @@ the exact candidate marker:
 DMF/1 BOOT OK board=rpi_pico build=phase1-enhanced-460800-001\n
 ```
 
-The 379-line raw transition export is retained as
-`hardware/validation/phase1_pico1_boot_460800_saleae.csv`, SHA-256
+The [379-line Saleae transition export](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/phase1_pico1_boot_460800_saleae.csv)
+has SHA-256
 `dfd247a19730935651791f09c40d7784b3699819a64dd9c78823513815e4de93`.
 
 A focused adapter regression now requires positive UART line-error flags to be
