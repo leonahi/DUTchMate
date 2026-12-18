@@ -259,9 +259,9 @@ and output-disable set; with the other reset controls retained, the expected
 word is `0x92`. A register read alone is not an electrical acceptance result.
 
 For reproduction of the earlier baseline and experimental pin modes, use the
-[archived diagnostic source patch](../../validation/evidence/20261119-gp28-diagnostic-sources.patch)
+[archived diagnostic source patch](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-gp28-diagnostic-sources.patch)
 on the base commit recorded in its
-[archive manifest](../../validation/evidence/20261119-gp28-diagnostic-source-archive.json).
+[archive manifest](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-gp28-diagnostic-source-archive.json).
 The temporary mode switches and their obsolete configuration files have been
 removed from current firmware. Earlier UF2 hashes and measurements remain in
 [manufactured-board evidence](../../validation/phase1_kicad_rev_a.md); current

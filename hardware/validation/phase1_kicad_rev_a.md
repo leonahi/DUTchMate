@@ -8,6 +8,8 @@ governed by [Phase 1 §34](../../docs/specs/phase1_implementation_spec.md#34-pha
 Current progress and next actions belong only in
 [development status](../../docs/development_status.md).
 
+The [archived bench files](https://github.com/leonahi/DUTchMate/tree/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence) are preserved in the snapshot linked throughout this record.
+
 ## Initial inspection, power and sense observations — 2026-11-18
 
 ### Setup and evidence limits
@@ -90,7 +92,7 @@ With no serial owner or TCP 2040 listener found, a bounded exclusive serial read
 verified firmware **`sensebase-1`**, device `dutchmate-rp2350`, protocol v1 and
 the same five capabilities recorded above. DTR was deasserted and the port
 closed after the startup frame; no protocol, UART TX or control commands were
-sent. The [machine-readable USB/flash record](evidence/20261118-kicad-rev-a-sensebase-usb.json)
+sent. The [machine-readable USB/flash record](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261118-kicad-rev-a-sensebase-usb.json)
 retains the image hash, port, serial, parsed startup frame and close state.
 
 This establishes the copied baseline image and its live USB identity. It does
@@ -136,7 +138,7 @@ With no serial owner or TCP 2040 listener found, a bounded exclusive startup
 read verified firmware **`senseprobe-1`**, protocol v1, device
 `dutchmate-rp2350` and the same five capabilities as the baseline. No protocol,
 UART TX or control commands were sent. DTR was deasserted and the port closed.
-The [machine-readable diagnostic USB/flash record](evidence/20261118-kicad-rev-a-senseprobe-usb.json)
+The [machine-readable diagnostic USB/flash record](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261118-kicad-rev-a-senseprobe-usb.json)
 retains the image identity and observed startup frame.
 
 The source/build was unchanged from the validated preparation. This flash and
@@ -344,7 +346,7 @@ read verified firmware **`senseprobe-1`**, protocol v1, expected device and five
 capabilities. No protocol, UART TX or control commands were sent; DTR was
 deasserted and the port closed. The prepared probe UF2 hash still matched
 `5e2597ecad980e4020bbccca8d2b1d581641977e41f5159244b9b3330510cf64`.
-The [machine-readable recheck](evidence/20261119-kicad-rev-a-usb-recheck.json)
+The [machine-readable recheck](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-usb-recheck.json)
 records the observed identity and explicitly excludes flash readback and
 pad-register reads. No firmware/source/image change, flash or new electrical
 measurement occurred in this recheck.
@@ -430,7 +432,7 @@ field or capability was added. Stack and pad-report diagnostics are exclusive.
 Zephyr 4.4.2 / SDK 1.0.1 readback image:
 `build/dutchmate-rp2350-sense-state-probe/zephyr/zephyr.uf2`, **109,056 bytes**,
 SHA-256 **`ee8cfaa41c2fe85a317fad650eded50b4f689af5db4f457c7cb4b803ea460132`**.
-The [build manifest](evidence/20261119-kicad-rev-a-pad-readback-build.json)
+The [build manifest](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-pad-readback-build.json)
 retains source and artifact hashes, including preserved baseline/probe images.
 Target disassembly confirms the read at `0x40038074`; no live value was obtained
 and this new image was not flashed during preparation.
@@ -469,7 +471,7 @@ reported as **`0x00000192`**:
 
 No protocol/UART TX/control commands were sent; DTR was deasserted and the
 port closed, with no owner afterward. The
-[USB/register evidence](evidence/20261119-kicad-rev-a-sensepad-usb.json) retains
+[USB/register evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-sensepad-usb.json) retains
 the exact startup frame and decoded bits, and explicitly excludes flash
 readback and physical latched-pull readout. The register confirms ISO remains
 set despite cleared pull-control bits; it supports but does not electrically
@@ -499,7 +501,7 @@ to the pad-28 atomic-clear alias at `0x4003b074` occurs only after configuration
 success. Fresh baseline and readback-only target builds are byte-identical to
 their preserved images. Resolved readback/release configs differ only in the
 release option and firmware identifier. The
-[build manifest](evidence/20261119-kicad-rev-a-iso-release-build.json) retains
+[build manifest](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-iso-release-build.json) retains
 artifact/source identities and explicitly records that the release image was
 not flashed and no post-release register/voltage was observed in preparation.
 No permanent normal-firmware fix or hardware acceptance is established.
@@ -521,7 +523,7 @@ image's `0x192`, the reported GP28 pad word is **`0x92`**: ISO is clear, OD is
 set, and IE/PUE/PDE are clear. Only ISO changed in the observed control word.
 No protocol, UART TX or control commands were sent; DTR was deasserted and
 the port closed. The
-[live ISO-release evidence](evidence/20261119-kicad-rev-a-senseiso-usb.json)
+[live ISO-release evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-senseiso-usb.json)
 preserves the exact frame, decoded controls, source image identity and scope.
 
 This verifies the intended register transition on the actual Pico. No helper
@@ -558,7 +560,7 @@ A subsequent host USB check, with no competing owner/service listener found,
 again received **`senseiso-1-p00000092`** from serial `FA63A4D787572B33` at
 `/dev/cu.usbmodem101`, then deasserted DTR and closed the port without protocol,
 UART TX or control commands. The
-[post-voltage USB evidence](evidence/20261119-kicad-rev-a-senseiso-post-voltage-usb.json)
+[post-voltage USB evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-senseiso-post-voltage-usb.json)
 is a host identity/register observation, separate from the operator measurements.
 
 This closes the specific off-board loading experiment for this module/board
@@ -596,8 +598,8 @@ absent. Optional pad readback remains default-off and reports `sensepad-2`.
 The temporary initial-probe/release switches and three obsolete baseline/probe/
 release configs were removed after mapping their source/test/README consumers.
 
-The firmware-only [diagnostic source patch](evidence/20261119-gp28-diagnostic-sources.patch)
-and [archive manifest](evidence/20261119-gp28-diagnostic-source-archive.json)
+The firmware-only [diagnostic source patch](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-gp28-diagnostic-sources.patch)
+and [archive manifest](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-gp28-diagnostic-source-archive.json)
 preserve the prior experiments against base `9914d6298479b116c4b797e6cf4cfdb1e4788ec0`.
 The archive patch SHA-256 is
 `d7542d6481429665bb1a3e62de6759ceeed03d118880a5b3f1da650ef6060aae`.
@@ -622,7 +624,7 @@ FLASH **52,124 B**, RAM **81,040 B**. Readback and stack reporting are disabled,
 and ADC is disabled. Target disassembly confirms the normal initializer's
 GPIO-28 configuration followed by the guarded atomic ISO clear.
 
-The [normal-build manifest](evidence/20261119-kicad-rev-a-normal-gp28-build.json)
+The [normal-build manifest](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-normal-gp28-build.json)
 retains source/artifact hashes, optional-mode build identities and the exact
 version override. No normal image was flashed during preparation, no normal-
 firmware electrical result is claimed yet, and no commit/push occurred.
@@ -644,7 +646,7 @@ exclusive startup read verified **`gp28safe-1`**, protocol v1, expected device
 and exactly the existing five capabilities. No protocol, UART TX or control
 commands were sent; DTR was deasserted and the port closed.
 
-The [normal firmware USB evidence](evidence/20261119-kicad-rev-a-gp28safe-usb.json)
+The [normal firmware USB evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-gp28safe-usb.json)
 retains image/hash/identity and explicitly excludes flash readback, live pad
 reporting and a normal-firmware voltage result. The fitted normal image is
 now USB-verified; its electrical repeat was not performed by this flash check.
@@ -1333,7 +1335,7 @@ must be recorded after the measurement; they have not yet occurred here.
 
 The script syntax check passed before execution; its exact source and hash,
 UTC records, command bytes, responses and received telemetry are preserved in
-[the bench JSONL evidence](evidence/20261119-kicad-rev-a-control-bench.jsonl).
+[the bench JSONL evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-control-bench.jsonl).
 This direct electrical fixture does not create v2 Device Core session evidence
 or establish functional HIL acceptance. No firmware/image change or flash
 occurred.
@@ -1499,7 +1501,7 @@ No physical CTRL2 measurement is assigned to that initial preparation.
 The temporary bench script gained initial-channel/run arguments to start the
 renewed session directly on CTRL2 and use a separate evidence file. Syntax
 check passed; exact source and hash are archived in
-[bench run 2](evidence/20261119-kicad-rev-a-control-bench-2.jsonl). Renewed
+[bench run 2](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-control-bench-2.jsonl). Renewed
 exclusive session 40845 reverified the same USB serial and `gp28safe-1` hello,
 then acknowledged:
 
@@ -1617,7 +1619,7 @@ records and 11 commands; run 2 has 627 records and six commands. Log hashes:
 - Run 1: `21247ee39a836635d0e55f9dd812c129a52720225309542b2678a46246310fa5`.
 - Run 2: `ea2499eb5ab9d8390ee1ca41ec95303c208f12e608d4334b3a47a7272becd7e4`.
 
-[The machine-readable open-drain summary](evidence/20261119-kicad-rev-a-open-drain-summary.json)
+[The machine-readable open-drain summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261119-kicad-rev-a-open-drain-summary.json)
 contains measurements, scope, source/log hashes and host close checks. Host
 cleanup is verified; the operator was instructed to turn PPK2 output off
 and disconnect Pico USB, but physical shutdown has not yet been confirmed.
@@ -1679,7 +1681,7 @@ setting and measuring actual VIO, loaded CTRL0 voltage, Pico 3V3 and fresh
 10-second probes-removed current. An ACK is not physical voltage evidence.
 No other control is configured in this fresh epoch. Exact source/hash, command
 bytes, responses and telemetry are preserved in
-[the push-pull bench log](evidence/20261120-kicad-rev-a-push-pull-bench.jsonl).
+[the push-pull bench log](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-bench.jsonl).
 The session remains open for HIGH/LOW measurements; no physical HIGH result,
 session close, firmware/image change or flash occurred here.
 
@@ -1754,7 +1756,7 @@ CTRL1 is held commanded HIGH pending movement of the load signal end from
 J1.3 to J1.4 with PPK2 off, retaining the ground end on J1.1 and USB power,
 then restoring output at setting 1875 mV. Physical VIO/CTRL1/current readings
 are pending. Exact source and frames are in
-[push-pull run 2](evidence/20261120-kicad-rev-a-push-pull-bench-2.jsonl).
+[push-pull run 2](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-bench-2.jsonl).
 No firmware/image change or flash occurred.
 
 ## CTRL1 push-pull HIGH observation and LOW command — 2026-11-20
@@ -1816,7 +1818,7 @@ CTRL2 is held commanded HIGH pending movement of the load signal end from
 J1.4 to J1.5 with PPK2 off, retaining the ground end on J1.1 and USB power,
 then restoring output at setting 1875 mV. Physical VIO/CTRL2/current readings
 are pending. Exact source and frames are in
-[push-pull run 3](evidence/20261120-kicad-rev-a-push-pull-bench-3.jsonl).
+[push-pull run 3](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-bench-3.jsonl).
 No firmware/image change or flash occurred.
 
 ## CTRL2 push-pull HIGH observation and LOW command — 2026-11-20
@@ -1878,7 +1880,7 @@ CTRL3 is held commanded HIGH pending movement of the load signal end from
 J1.5 to J1.6 with PPK2 off, retaining the ground end on J1.1 and USB power,
 then restoring output at setting 1875 mV. Physical VIO/CTRL3/current readings
 are pending. Exact source and frames are in
-[push-pull run 4](evidence/20261120-kicad-rev-a-push-pull-bench-4.jsonl).
+[push-pull run 4](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-bench-4.jsonl).
 No firmware/image change or flash occurred.
 
 ## CTRL3 push-pull HIGH observation and LOW command — 2026-11-20
@@ -1932,7 +1934,7 @@ exact hello identity, archived source hashes, correct per-channel configuration
 and active/idle command sequence, 12 total successful responses and final
 close records. Run 4 has 354 JSON records; its SHA-256 is
 `264a70a7030eee2b41f30015f1b9cc4893f34d1420e6e6c0020b447a36d5b7ca`.
-[The machine-readable summary](evidence/20261120-kicad-rev-a-push-pull-low-voltage-summary.json)
+[The machine-readable summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-low-voltage-summary.json)
 preserves all measurements, scope, source/log hashes and closed-epoch checks.
 
 The historical representative CTRL0 2.5/3.3/5.0 V procedure is used as a
@@ -1951,7 +1953,7 @@ CTRL0 is held HIGH pending movement of the 10 kΩ load signal end from J1.6
 to J1.3 with PPK2 off, retaining its ground end at J1.1 and Pico USB power.
 Initial source setting **2575 mV** is an estimate for an approximately 2.5 V
 board point; actual VIO must be measured independently. Exact source and
-frames are in [run 5](evidence/20261120-kicad-rev-a-push-pull-bench-5.jsonl).
+frames are in [run 5](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-bench-5.jsonl).
 No higher-voltage control result, firmware/image change or flash occurred.
 
 ## CTRL0 push-pull HIGH at actual VIO 2.55 V and LOW command — 2026-11-20
@@ -2118,7 +2120,7 @@ Session 41713 closed normally, DTR deasserted and port released; no serial
 owner or TCP 2040 listener remained. Frozen range log verifies 1,073 valid JSON
 records, exact source hash, seven command/reply pairs in order and final close.
 SHA-256: `4b6de4a3641f71c9cb2f898eb5bc028b5192e2c4ac9d11b458cf70dfb09bb71b`.
-[The range summary](evidence/20261120-kicad-rev-a-push-pull-range-summary.json)
+[The range summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-push-pull-range-summary.json)
 contains measurements, limits and hashes. No firmware/image change or flash.
 
 ## UART loopback fixture and first three bounded runs — 2026-11-20
@@ -2151,9 +2153,9 @@ Every run closed normally with DTR deasserted and port released. Logs archive
 exact script source/hash, operator preflight voltage, source setting, command
 bytes, raw/parsed frames, device timestamps and match results:
 
-- [1V8 log](evidence/20261120-kicad-rev-a-uart-loopback-1v8.jsonl).
-- [2V5 log](evidence/20261120-kicad-rev-a-uart-loopback-2v5.jsonl).
-- [3V3 log](evidence/20261120-kicad-rev-a-uart-loopback-3v3.jsonl).
+- [1V8 log](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-uart-loopback-1v8.jsonl).
+- [2V5 log](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-uart-loopback-2v5.jsonl).
+- [3V3 log](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-uart-loopback-3v3.jsonl).
 
 First-run raw-frame reconstruction independently verified both payloads,
 command bytes/accepted lengths, archived source hash and close record: 303
@@ -2205,7 +2207,7 @@ SHA-256 values:
 - 3V3: `f3f7eca46488a9ef86a3acdfc0d8d83d0a0d1b459554f05eec0f3b33d1b949fd`.
 - 5V0: `463ca71c42620a563b7278723607df27c2882a5ae3fdce2f66bdefba93c008d2`.
 
-[The aggregate UART summary](evidence/20261120-kicad-rev-a-uart-loopback-summary.json)
+[The aggregate UART summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-uart-loopback-summary.json)
 preserves individual results, counters, timestamps and source/log hashes.
 Voltages are operator preflight readings rather than continuously recorded
 rails. These results do not establish exact nominal endpoints, waveform/
@@ -2299,7 +2301,7 @@ and physical DUT_VIO/RUN readings. The ACK alone does not establish the held
 reset level. No fixture boot/INFO identity or 460800 compatibility is yet
 verified; no UART payload is sent before an observed valid fixture boot marker.
 Exact script source/hash, command bytes, raw frames and decoded lines are
-archived in [the reset bench log](evidence/20261120-kicad-rev-a-dut-reset-bench.jsonl).
+archived in [the reset bench log](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-dut-reset-bench.jsonl).
 Session remains open. No measured reset result, firmware/image change or
 flash occurred here.
 
@@ -2388,7 +2390,7 @@ The frozen log verifies archived source hash, all command bytes and seven
 successful replies, the entire exact UART trace and final closed-port record.
 It contains 862 JSON records; SHA-256:
 `c8dc068bc87896d60f2c5fa9b004ee312aaf4fdb1bf045f528f1af20369024df`.
-[The observation summary](evidence/20261120-kicad-rev-a-dut-reset-observations.json)
+[The observation summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-dut-reset-observations.json)
 preserves the earlier exercise, later banners/timestamps, static readings,
 counter state and pending operator context. No subsequent actuation,
 firmware/image change or flash occurred in this close/inspection step.
@@ -2399,7 +2401,7 @@ The operator replied to the additional-boot question: **“Probe or wiring
 contact may have disturbed RUN.”** This is evidence of possible measurement
 interaction, not a confirmed cause. The original raw log and earlier pending-
 context observation file remain unchanged; the later statement is preserved
-in [a separate context note](evidence/20261120-kicad-rev-a-reset-probe-context.json).
+in [a separate context note](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-reset-probe-context.json).
 
 Prepared repeat keeps the actual fixture, both USB supplies, UART/reset
 wiring and external 10 kΩ pull-up unchanged, with PPK2 off/VOUT removed.
@@ -2434,10 +2436,10 @@ zero dropped bytes and zero overflow events; high-water remains the existing
 boot-cumulative 256 bytes. DTR was deasserted and the port closed normally.
 
 Archived source hash, command bytes/replies, exact UART trace and close were
-verified. [Raw log](evidence/20261120-kicad-rev-a-dut-hands-off-bench.jsonl)
+verified. [Raw log](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-dut-hands-off-bench.jsonl)
 contains 45 JSON records, SHA-256
 `e1be5977024afdd2e7dc27bd0aca59dbaa5788100023537322c3826a31e230a6`.
-[Result and provenance](evidence/20261120-kicad-rev-a-dut-hands-off-result.json)
+[Result and provenance](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-dut-hands-off-result.json)
 retain source SHA-256
 `9a82836656beb9cc93b1d4db24c5565739217786d929f2fd771cfbfbcdaa5c73`.
 
@@ -2499,8 +2501,8 @@ payload SHA-256 is
 `efd834a49a58d2658dd2e4ca509fbdd677894242740b4c3391b5c2559eb8f4f8`.
 All 843 pre-existing `.dutchmate` files hashed before this run remain unchanged.
 
-[Machine summary](evidence/20261120-kicad-rev-a-device-core-summary.json) and
-[closed evidence archive](evidence/20261120-kicad-rev-a-device-core-evidence.tar.gz)
+[Machine summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-device-core-summary.json) and
+[closed evidence archive](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-device-core-evidence.tar.gz)
 retain configuration, native session, exact API/CLI traces, executed script
 sources, failed harness outcomes, build provenance and file manifest. Archive
 SHA-256: `e5334d5a1454ea6b047bb46718641f7c2c6053381bf7191913a4b540487ba9a4`;
@@ -2633,8 +2635,8 @@ E_INIT banner, normal BOOT, INFO, post-reconnect BOOT, INFO, SUSTAIN. Final
 integrity is `none_reported` with zero dropped bytes, local recording complete.
 All 843 pre-existing local files remain unchanged.
 
-[Machine summary](evidence/20261120-kicad-rev-a-boot-reconnect-summary.json) and
-[closed archive](evidence/20261120-kicad-rev-a-boot-reconnect-evidence.tar.gz)
+[Machine summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-boot-reconnect-summary.json) and
+[closed archive](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261120-kicad-rev-a-boot-reconnect-evidence.tar.gz)
 retain actual selection/capture/API/CLI/observer traces, temporary harness
 sources including the timeout, native journal, config, provenance and manifest.
 Archive: **224,181 bytes**, SHA-256
@@ -2653,7 +2655,7 @@ transactions: 11,992 tiny UART events/94,299 bytes took 20.282077 s without
 hardware. Bounded transaction batching preserves each event and its timestamp,
 raw offsets and sequence, with existing crash recovery and whole-unit rollover.
 Final identical replay took 0.466631 s. The before/after scripts, profiler and
-host patch are in [replay evidence](evidence/20261121-v2-admission-replay-summary.json).
+host patch are in [replay evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261121-v2-admission-replay-summary.json).
 Old physical evidence and its Monitor timeout remain unchanged.
 
 Before live startup, 1,893 tests passed in 52.37 s; Ruff, mypy/103 files,
@@ -2696,8 +2698,8 @@ INFO, three SUSTAIN outputs, PONG. One uninterrupted timestamp segment, zero
 reported drops/overflows and complete local recording. All **930** pre-existing
 local files hashed before the live run remain unchanged.
 
-[Live summary](evidence/20261121-kicad-rev-a-live-admission-summary.json) and
-[closed archive](evidence/20261121-kicad-rev-a-live-admission-evidence.tar.gz)
+[Live summary](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261121-kicad-rev-a-live-admission-summary.json) and
+[closed archive](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261121-kicad-rev-a-live-admission-evidence.tar.gz)
 retain configuration, native journal, exact API/CLI traces, executed harness
 source, outcomes and manifest. Archive: 1,301,656 bytes, SHA-256
 `cf9251411313d03b70208fc614ff37eb419a00f54dae963af1301b528c7b059a`;
@@ -2719,7 +2721,7 @@ PPK2 off/VOUT disconnected; actual power must be reconfirmed on resumption.
 Meter provenance for this campaign was corrected after the measurements:
 the operator confirmed **Mastech MAS830L** for the sweep and ADC_VREF reading.
 Earlier Fluke labels below are retained as recorded; the definitive
-[correction](evidence/20261125-kicad-rev-a-vio-meter-provenance-correction.json)
+[correction](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-meter-provenance-correction.json)
 applies to the original artifacts without rewriting their values or hashes.
 
 The operator reported the RP2350 BOOTSEL drive after instructions to keep PPK2
@@ -2733,13 +2735,13 @@ The volume disappeared and the previously recorded helper serial
 A bounded exclusive connection observed protocol v1, firmware `viosense-2`,
 device `dutchmate-rp2350` and `power_sense` plus the existing capabilities.
 It sent no protocol commands and lowered DTR/closed afterward.
-[Flash/USB evidence](evidence/20261125-kicad-rev-a-viosense-flash.json) retains
+[Flash/USB evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-viosense-flash.json) retains
 image/source identity and limits; this was not flash-content readback.
 
 The verified service started as PID 2632 on localhost:2040 with an isolated
 campaign store, no control mappings and UART TX disabled. It enabled sensing
 through normal per-connection initialization and opened native-v2 session
-`20261125T212057Z-0428d0a5`. [Startup status](evidence/20261125-kicad-rev-a-viosense-startup.json)
+`20261125T212057Z-0428d0a5`. [Startup status](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-viosense-startup.json)
 contains a durably referenced valid observation: ADC code 6, nominal reference
 3300 mV, reported VIO 10 mV, segment 0/evidence 51, receipt age 425 ms.
 No operator Fluke voltage has been recorded at this snapshot; that observation
@@ -2763,7 +2765,7 @@ A fresh 10.419 s HTTP evidence window from the sole recorder retained **11**
 (interleaved with ordinary buffer telemetry). UART TX was disabled and no
 control mappings were applied.
 
-[Raw zero-point evidence](evidence/20261125-kicad-rev-a-vio-zero.json) contains
+[Raw zero-point evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-zero.json) contains
 the operator text, start/end status, complete cursor pages and summary. These
 values characterize the reported zero point; they do not justify automatic
 offset correction, a percentage error at zero, an accuracy tolerance or board
@@ -2779,20 +2781,20 @@ unprobed and the external DUT disconnected.
 
 The zero-baseline service was stopped gracefully. Session
 `20261125T212057Z-0428d0a5` completed with `service_shutdown`; its seven-file
-[archive](evidence/20261125-kicad-rev-a-vio-baseline-session/20261125T212057Z-0428d0a5/metadata.json)
+[archive](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-baseline-session/20261125T212057Z-0428d0a5/metadata.json)
 was byte-for-byte hash verified. That session had advanced to physical segment 1
 before the restart; the original connection evidence is retained without inferring
 an operator action or hardware fault as the cause.
 
 Service PID 3141 opened session `20261125T214101Z-3f27f1be` with UART TX enabled,
 no control mappings and the same nominal sensing reference. A bounded audited
-20-byte [probe](evidence/20261125-kicad-rev-a-vio-1p8-uart-probe.json) echoed exactly.
+20-byte [probe](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-1p8-uart-probe.json) echoed exactly.
 HTTP-only sender PID 3207 then supplied one counter-tagged frame every 0.2 s,
 with a one-hour maximum lifetime and no extra serial owner.
 
-A [traffic check](evidence/20261125-kicad-rev-a-vio-1p8-uart-active.json) verified
+A [traffic check](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-1p8-uart-active.json) verified
 23/23 complete interior frames byte-exact. The subsequent **10.146 s** paired
-[voltage window](evidence/20261125-kicad-rev-a-vio-vio-1p8.json) retained **10**
+[voltage window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-vio-1p8.json) retained **10**
 successful samples: ADC **1124–1129**, reported VIO **1.811–1.819 V**, mean
 **1.8152 V**, nominal ADC reference **3300 mV**. Voltage observations occupy
 segment 0/evidence **12152–13138**, interleaved with audited UART and telemetry.
@@ -2800,7 +2802,7 @@ The same window contains **980 RX bytes**, 50 TX attempts and 49 complete echo
 frames; all **48 interior** TX frames matched byte-for-byte. Cursor-edge frames
 are excluded from that interior comparison.
 
-The [comparison](evidence/20261125-kicad-rev-a-vio-1p8-comparison.json) records
+The [comparison](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-1p8-comparison.json) records
 an observed mean difference of **+35.2 mV (+1.98%)** relative to the operator's
 1.780 V reading. The cause and an accuracy tolerance are not established. No
 reference/offset correction, firmware/source change, GPIO command, timeout
@@ -2814,14 +2816,14 @@ sequence, with helper USB/J1.7↔8 loopback unchanged and the external DUT isola
 the operator reported actual Fluke DUT_VIO **2.47 V**. UART sender PID 3207 was
 still active; no finer meter digits are inferred from that reply.
 
-A fresh **10.043 s** [voltage window](evidence/20261125-kicad-rev-a-vio-vio-2p5.json)
+A fresh **10.043 s** [voltage window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-vio-2p5.json)
 retained **10** successful observations: ADC **1558–1567**, VIO **2.510–2.525 V**,
 mean **2.5198 V**, nominal reference **3300 mV**. Session
 `20261125T214101Z-3f27f1be`, segment 0, voltage evidence **50495–51481**.
 The same window contained **980 RX bytes**, 50 TX attempts and 49 complete echo
 frames; all **48 interior** TX frames matched exactly, excluding cursor edges.
 
-The [comparison](evidence/20261125-kicad-rev-a-vio-2p5-comparison.json) gives an
+The [comparison](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-2p5-comparison.json) gives an
 observed mean difference of **+49.8 mV (+2.02%)** against the operator reading.
 This remains characterization with a nominal reference, not an accuracy pass
 or an established explanation of the difference. GP28 remained requested unprobed;
@@ -2835,14 +2837,14 @@ With requested PPK2 setting **3300 mV**, unchanged helper USB/J1.7↔8 loopback
 and isolated external DUT, the operator reported actual Fluke DUT_VIO **3.25 V**.
 The bounded HTTP UART sender remained active; GP28 was requested unprobed.
 
-The **10.172 s** [raw window](evidence/20261125-kicad-rev-a-vio-vio-3p3.json)
+The **10.172 s** [raw window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-vio-3p3.json)
 retained **10** successful observations: ADC **2061–2073**, reported VIO
 **3.321–3.340 V**, mean **3.3264 V**, nominal reference **3300 mV**. Session
 `20261125T214101Z-3f27f1be`, segment 0, voltage evidence **75592–76578**.
 The window contained **1000 RX bytes**, 50 TX attempts and 50 complete echo
 frames; all **48 interior** TX frames matched byte-exact, excluding cursor edges.
 
-The [comparison](evidence/20261125-kicad-rev-a-vio-3p3-comparison.json) records
+The [comparison](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-3p3-comparison.json) records
 an observed mean difference **+76.4 mV (+2.35%)** relative to 3.25 V. No finer
 meter digits, accuracy tolerance or cause is inferred. No source/firmware,
 reference/offset correction, GPIO command, timeout increase or pytest run occurred.
@@ -2856,14 +2858,14 @@ loopback and isolated external DUT, the operator reported actual Fluke DUT_VIO
 **4.96 V**. The bounded HTTP UART sender remained active; GP28 was requested
 unprobed. No finer meter precision is inferred.
 
-The **10.120 s** [raw window](evidence/20261125-kicad-rev-a-vio-vio-5p0.json)
+The **10.120 s** [raw window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-vio-5p0.json)
 retained **10** successful observations: ADC **3134–3140**, reported VIO
 **5.050–5.060 V**, mean **5.0581 V**, nominal reference **3300 mV**. Session
 `20261125T214101Z-3f27f1be`, segment 0, voltage evidence **90918–91904**.
 The window contained **980 RX bytes**, 50 TX attempts and 49 complete echo
 frames; all **48 interior** TX frames matched byte-exact, excluding cursor edges.
 
-The [comparison](evidence/20261125-kicad-rev-a-vio-5p0-comparison.json) records
+The [comparison](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-5p0-comparison.json) records
 an observed mean difference **+98.1 mV (+1.98%)** relative to 4.96 V. The sweep
 shows a positive difference at each powered point; its cause and an accuracy
 tolerance remain unassigned. No source/firmware/reference/offset change, GPIO
@@ -2879,7 +2881,7 @@ PPK2 at 5000 mV, J1.7↔8 looped, external DUT isolated and GP28 unprobed.
 The reply supplies no finer meter digits. Running firmware continues to report
 the configured **3300 mV/nominal** reference; no image was changed.
 
-The retained [offline analysis](evidence/20261125-kicad-rev-a-vio-reference-analysis.json)
+The retained [offline analysis](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-reference-analysis.json)
 hashes the original raw windows and recalculates each ADC sample with a
 hypothetical 3220 mV reference using the existing integer conversion formula.
 
@@ -2903,7 +2905,7 @@ manufactured-board acceptance is claimed.
 With the HTTP-only sender stopped, the operator confirmed the requested
 helper-only USB unplug/replug, probes removed, PPK2 5000 mV ON and loopback
 wiring unchanged. No BOOTSEL or firmware change was requested. The
-[reconnect record](evidence/20261125-kicad-rev-a-vio-reconnect.json) retains
+[reconnect record](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-reconnect.json) retains
 status transitions, durable connection events, an exact post-reconnect UART
 probe and a hash-linked compressed full observer capture.
 
@@ -2920,8 +2922,8 @@ A bounded audited **25-byte** UART probe then echoed byte-for-byte, matching on
 segment 1/evidence **146925**. The service subsequently stopped cleanly and the
 session ended **completed/service_shutdown**. Process, listener and serial
 ownership release were verified. The native session plus campaign provenance
-are retained in a compressed [archive](evidence/20261125-kicad-rev-a-vio-powered-session.tar.gz)
-with a [per-file hash manifest](evidence/20261125-kicad-rev-a-vio-powered-session-manifest.json).
+are retained in a compressed [archive](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-powered-session.tar.gz)
+with a [per-file hash manifest](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-powered-session-manifest.json).
 All **147,031** evidence records are contiguous, and native RX descriptors
 reconcile with all **130,565** raw UART bytes. Every archive member matched its
 source hash after decompression. This single reconnect trial does not establish
@@ -2941,7 +2943,7 @@ disconnected and J1.7↔8 loopback fitted. Operator reported:
 | Pico physical pin 34, GP28 | 0.0 V |
 | PPK2 average current, requested fresh 10 s/probes removed | 1.10 µA |
 
-[Retained operator evidence](evidence/20261125-kicad-rev-a-vio-power-order-usb-off.json)
+[Retained operator evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-usb-off.json)
 includes the sequence, image provenance and exact reply. Neither helper 3V3 nor
 GP28 shows an observable rise at the reported meter resolution. No finer digits
 or zero leakage are inferred. Service remains stopped; no live ADC/UART
@@ -2959,10 +2961,10 @@ After verifying listener and serial port were free, service PID **4315** started
 with the same campaign profile/store, controls unmapped and no background sender.
 Session **`20261125T221457Z-bec57e67`**, segment **0**, was newly opened.
 
-[Startup evidence](evidence/20261125-kicad-rev-a-vio-power-order-usb-on-startup.json)
+[Startup evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-usb-on-startup.json)
 records fresh sensing from `viosense-2`: raw **3144**, **5066 mV** reported VIO,
 reference **3300 mV/nominal**, evidence **2**, receipt age **102 ms**. One bounded
-audited **22-byte** [UART probe](evidence/20261125-kicad-rev-a-vio-power-order-usb-on-uart.json)
+audited **22-byte** [UART probe](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-usb-on-uart.json)
 echoed exactly, matching on segment 0/evidence **57**. No paired powered Fluke
 or current reading is asserted by these startup observations; the earlier
 4.96 V reading belongs to the USB-off measurement. No firmware/reference change,
@@ -2978,7 +2980,7 @@ GP28 2.42 V, PPK2 average current 58.5 µA**. The current was requested over a
 fresh 10-second window after removing probes. The voltages were measured
 sequentially; their ratio is not a simultaneous divider measurement.
 
-The subsequent **10.467 s** [unprobed evidence window](evidence/20261125-kicad-rev-a-vio-power-order-usb-on.json)
+The subsequent **10.467 s** [unprobed evidence window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-usb-on.json)
 retained ten successful observations: raw **3138–3143**, reported VIO
 **5056–5064 mV**, mean **5060.1 mV**, reference **3300 mV/nominal**. Session
 `20261125T221457Z-bec57e67`, segment 0, voltage sequences **525–543**;
@@ -2997,13 +2999,13 @@ was requested OFF followed by 10 seconds settling. Operator reported
 Current was requested over a fresh 10-second probes-removed window. The PPK2
 source-off display is not total USB-powered helper consumption.
 
-The [saved-cursor transition](evidence/20261125-kicad-rev-a-vio-power-order-vio-off-transition.json)
+The [saved-cursor transition](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-vio-off-transition.json)
 contains 424 records/212 successful voltage observations, zero omissions,
 from **5060 mV** to **10 mV**. Its last ten voltage observations were 6–10 mV.
 The helper stayed connected in session `20261125T221457Z-bec57e67`, segment 0;
 no physical-switch timestamp or transient timing is inferred.
 
-The following **10.691 s** [unprobed zero window](evidence/20261125-kicad-rev-a-vio-power-order-vio-off.json)
+The following **10.691 s** [unprobed zero window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-vio-off.json)
 retained **11** successful samples: ADC **4–6**, reported **6–10 mV**, mean
 **8.182 mV**, nominal reference **3300 mV**, voltage evidence **1064–1084**.
 No UART/GPIO command was sent while the DUT_VIO source was off. No firmware,
@@ -3019,16 +3021,16 @@ GP28 2.42 V, PPK2 average current 58.50 µA**. A fresh probes-removed 10-second
 current average was requested. These readings reproduce the earlier powered
 point; they are sequential measurements, not a simultaneous divider ratio.
 
-[Durable restoration evidence](evidence/20261125-kicad-rev-a-vio-power-order-vio-restored-transition.json)
+[Durable restoration evidence](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-vio-restored-transition.json)
 retains 624 records/312 successful voltage observations, zero omissions,
 from **10 mV** to **5061 mV**. The helper remained connected in the same session
 `20261125T221457Z-bec57e67`, segment 0. No physical-switch timestamp or
 transient latency is claimed.
 
-The following **10.528 s** [unprobed window](evidence/20261125-kicad-rev-a-vio-power-order-vio-restored.json)
+The following **10.528 s** [unprobed window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-vio-restored.json)
 retained ten samples: raw **3138–3142**, reported VIO **5056–5063 mV**, mean
 **5059.5 mV**, reference **3300 mV/nominal**, voltage evidence **1794–1812**.
-A bounded audited **24-byte** [UART probe](evidence/20261125-kicad-rev-a-vio-power-order-restored-uart.json)
+A bounded audited **24-byte** [UART probe](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-restored-uart.json)
 echoed exactly, matching segment 0/evidence **1849**.
 
 GP28's repeated meter reading of **2.42 V** is retained separately from the
@@ -3042,7 +3044,7 @@ These observations do not establish transient behavior or full board acceptance.
 ## Meter-connected GP28 diagnostic and meter correction — 2026-11-25
 
 Operator reported **2.42 V** with probes requested to stay on GP28/GND. A
-**10.914 s** [diagnostic window](evidence/20261125-kicad-rev-a-vio-gp28-meter-connected.json)
+**10.914 s** [diagnostic window](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-gp28-meter-connected.json)
 retained 11 successful samples: raw **3066–3069**, mean **3067.727**;
 reported VIO **4940–4945 mV**, mean **4943.182 mV**, reference **3300 mV/nominal**.
 Session `20261125T221457Z-bec57e67`, segment 0, voltage sequences **2908–2928**,
@@ -3056,7 +3058,7 @@ reading is unconfirmed until clarified. Preserve original evidence with this
 correction; those labels/JSON field names alone do not establish Fluke provenance.
 Older historical tests with an explicitly identified Fluke are not revised here.
 
-The [analysis](evidence/20261125-kicad-rev-a-vio-gp28-meter-diagnostic.json)
+The [analysis](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-gp28-meter-diagnostic.json)
 shows a **2.295%** decrease from the preceding unprobed raw mean of 3139.8.
 With nominal 47k/47k divider resistors and stable supplies, the observed change
 is consistent with an effective added load near **1.00 MΩ**. This is an inferred
@@ -3070,17 +3072,17 @@ reference, source code or timeout was changed; no accuracy acceptance is claimed
 
 Operator confirmed both probes removed and **Mastech MAS830L** used for the
 earlier sensing sweep and 3.22 V ADC_VREF reading. The definitive
-[meter provenance correction](evidence/20261125-kicad-rev-a-vio-meter-provenance-correction.json)
+[meter provenance correction](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-meter-provenance-correction.json)
 applies to this viosense-2 campaign's carried-forward Fluke labels/field names;
 the original records and reported values are preserved. These are Mastech
 measurements, not Fluke accuracy evidence. Older historical explicitly identified
 Fluke tests are unaffected.
 
-The **10.233 s** [probe-removal capture](evidence/20261125-kicad-rev-a-vio-gp28-meter-removed.json)
+The **10.233 s** [probe-removal capture](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-gp28-meter-removed.json)
 retained 11 successful observations: raw **3138–3141**, mean **3139.636**;
 reported VIO **5056–5061 mV**, mean **5059 mV**, reference **3300 mV/nominal**.
 Session `20261125T221457Z-bec57e67`, segment 0, voltage evidence **3386–3406**,
-zero omissions. The [recovery comparison](evidence/20261125-kicad-rev-a-vio-gp28-meter-recovery.json)
+zero omissions. The [recovery comparison](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-gp28-meter-recovery.json)
 retains all source hashes and the three window means:
 
 | Condition | Mean raw ADC | Mean reported DUT_VIO, nominal reference |
@@ -3097,8 +3099,8 @@ firmware/reference configuration or automatic calibration was introduced.
 
 Service PID 4315 stopped cleanly and listener/serial ownership were released.
 The native session ended **completed/service_shutdown** and is retained in a
-[compressed archive](evidence/20261125-kicad-rev-a-vio-power-order-session.tar.gz)
-with [per-file hashes and verification](evidence/20261125-kicad-rev-a-vio-power-order-session-manifest.json).
+[compressed archive](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-session.tar.gz)
+with [per-file hashes and verification](https://github.com/leonahi/DUTchMate/blob/235a09dc945c5f44ef7663c88477d2e364fb393b/hardware/validation/evidence/20261125-kicad-rev-a-vio-power-order-session-manifest.json).
 All **19** archive members matched source hashes after decompression; native
 evidence **0–3520** is contiguous, and all **46** raw UART bytes reconcile with
 RX descriptors. Previous powered-session native evidence and preexisting dirty

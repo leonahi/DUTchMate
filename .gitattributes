@@ -1,3 +1,2 @@
-# Archived unified diffs retain context prefixes and original source whitespace.
-hardware/validation/evidence/*.patch -whitespace
+# Unified diffs retain context prefixes and original source whitespace.
 hardware/firmware/rp2350_debug_helper/patches/*.patch -whitespace

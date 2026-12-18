@@ -26,6 +26,9 @@ dist/
 # DUTchMate local runtime data
 .dutchmate/
 
+# Local hardware validation artifacts
+/hardware/validation/evidence/
+
 # Editor and IDE
 .idea/
 .vscode/
