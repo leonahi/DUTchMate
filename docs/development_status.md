@@ -1,6 +1,6 @@
 # Milestone Overview
 
-> Reviewed: 2026-11-29. Dated release-scope and acceptance snapshot.
+> Reviewed: 2026-12-16. Dated release-scope and acceptance snapshot.
 > Tasks, ownership, blockers and dependencies belong in
 > [GitHub Issues](https://github.com/leonahi/DUTchMate/issues); Projects provides
 > the team view. PRs record implementation and validation.
@@ -19,6 +19,11 @@ and the five public pairs passed installed-package checks. The protected
 passed and verified all ten public filenames and SHA-256 digests on TestPyPI
 and PyPI against the same retained build artifacts.
 [Release notes](releases/v0.2.1.md) describe upgrade behavior and limits.
+
+[Host v0.3.0](releases/v0.3.0.md) is in preparation for the same five public
+distributions. Its scope includes configurable Enhanced UART with the remaining
+[USB qualification checks](https://github.com/leonahi/DUTchMate/issues/27)
+deferred. Manufactured Rev-A electrical acceptance remains open.
 
 ## Acceptance Snapshot
 
