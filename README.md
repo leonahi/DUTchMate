@@ -8,9 +8,9 @@
 
 # DUTchMate
 
-Your coding agent can read and change your firmware. Then you run it on the board. Did the device answer a diagnostic command? Did the intermittent fault come back? Did the fix work? Answering those questions often means switching to a serial terminal, operating the board yourself, and copying the results back into chat. Important output can arrive between checks.
+Your coding agent can work with your source code. When the firmware is running on a board, you may also want the agent to read telemetry, try a diagnostic command, or check how the device responds after a change. That often means opening a serial terminal yourself and copying the results back into chat.
 
-**DUTchMate gives you and your coding agent a shared way to see what your embedded device is doing and interact with it.** It records serial output while connected and lets you send firmware commands and observe what happens next. With the Debug Helper, you can also use configured reset and boot controls. You can investigate faults, test firmware behavior, and verify changes using evidence from the board.
+**DUTchMate gives your coding agent serial access to embedded hardware over MCP.** You and your agent can use the same local service to read live and recorded UART output, send commands and see how the board responds. The optional Debug Helper adds configurable GPIO outputs for controlling board signals such as reset and boot selection.
 
 ```mermaid
 flowchart LR
